@@ -9,11 +9,14 @@ parser.add_argument('--compiler-dir', type=Path, required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 source = (root / 'local@zen-explorer-styler.wh.cpp').read_text(encoding='utf-8-sig')
+start = source.index('bool cplBg =')
+predicate = source[start:source.index(';', start) + 1]
 hooks = source[source.index('using BitBlt_t = decltype(&BitBlt);'):
                source.index('// The navigation pane divider is a horizontal line')]
 code = r'''
 #define NOMINMAX
 #include <windows.h>
+#include <vsstyle.h>
 #include <vector>
 #include <cassert>
 #include <cstdio>
@@ -25,7 +28,17 @@ auto CreateCompatibleDC_Original = &CreateCompatibleDC;
 auto DeleteDC_Original = &DeleteDC;
 auto FillRect_Original = &FillRect;
 HOOKS
+bool clearsPanelBackground(const wchar_t* themeClass, int iPartId) {
+    PANEL_PREDICATE
+    return cplBg;
+}
 int main() {
+    assert(clearsPanelBackground(L"ControlPanel", CPANEL_NAVIGATIONPANE));
+    assert(clearsPanelBackground(L"ControlPanel", CPANEL_CONTENTPANE));
+    assert(!clearsPanelBackground(L"ControlPanel", CPANEL_NAVIGATIONPANELABEL));
+    assert(!clearsPanelBackground(L"ControlPanel", CPANEL_CONTENTPANELABEL));
+    assert(!clearsPanelBackground(L"Button", CPANEL_NAVIGATIONPANE));
+    puts("PASS: navigation and content backgrounds selected, labels excluded");
     auto shell = LoadLibraryW(L"shell32.dll");
     assert(shell);
     auto root = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 1, 1,
@@ -111,7 +124,7 @@ int main() {
     SelectObject(source, oldSource); DeleteDC(source); DeleteObject(bitmap);
     DestroyWindow(root);
 }
-'''.replace('HOOKS', hooks)
+'''.replace('HOOKS', hooks).replace('PANEL_PREDICATE', predicate)
 with tempfile.TemporaryDirectory(prefix='cpl-header-') as temp:
     cpp = Path(temp) / 'test.cpp'
     binary = Path(temp) / 'test.exe'

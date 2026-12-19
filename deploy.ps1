@@ -353,7 +353,7 @@ if ($Optional) {
 $dwmModSelected = $false
 $sharedHeadersChanged = $false
 if (Test-Path -LiteralPath $optionalDir) {
-    $optFiles = @(Get-ChildItem -LiteralPath $optionalDir -Filter "local@*.wh.cpp")
+    $optFiles = @(Get-ChildItem -LiteralPath $optionalDir -Filter "local@*.wh.cpp" | Where-Object { $optionalModIds -contains ($_.BaseName -replace '\.wh$', '') })
     foreach ($optFile in $optFiles) {
         $files += $optFile
     }
@@ -780,7 +780,7 @@ if ($StartupCheck -eq "remove" -or $StartupCheck -eq "off") {
                 "skipped" { Write-Status "Startup check script unchanged, skipped." "DarkGray" }
             }
             $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-            $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$checkDst`" -Mode $StartupCheck -DelaySec 15"
+            $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$checkDst`" -Mode $StartupCheck -DelaySec 5"
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
             $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
             $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
@@ -801,7 +801,7 @@ if ($dwmModSelected) {
 }
 
 Write-Status "================================================" "Green"
-Write-Status "   [SUCCESS] ZenDesktop v5.2.6 一键部署完成！" "Green"
+Write-Status "   [SUCCESS] ZenDesktop v5.3.0 一键部署完成！" "Green"
 Write-Status "================================================" "Green"
 Write-Host ""
 Write-Host "后续说明与使用建议："

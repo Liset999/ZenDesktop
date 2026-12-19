@@ -23,6 +23,7 @@ common_files = [
     'CHANGELOG_v5.0.0.md',
     'CHANGELOG_v5.2.0.md',
     'CHANGELOG_v5.2.6.md',
+    'CHANGELOG_v5.3.0.md',
     'README.md',
     'docs/donate-wechat.png',
     'docs/screenshots',  # README.md preview images
@@ -48,9 +49,9 @@ common_files = [
 ]
 
 releases = {
-    'ZenDesktop_OneKeyDeploy_v5.2.6.zip': common_files + ['windhawk_setup.exe'],
-    'ZenDesktop_OneKeyDeploy_v5.2.6_Offline.zip': common_files + ['windhawk_setup_offline.exe'],
-    'ZenDesktop_OneKeyDeploy_v5.2.6_Online.zip': common_files
+    'ZenDesktop_OneKeyDeploy_v5.3.0.zip': common_files + ['windhawk_setup.exe'],
+    'ZenDesktop_OneKeyDeploy_v5.3.0_Offline.zip': common_files + ['windhawk_setup_offline.exe'],
+    'ZenDesktop_OneKeyDeploy_v5.3.0_Online.zip': common_files
 }
 
 # Every packaged Mod must document its current version in its own

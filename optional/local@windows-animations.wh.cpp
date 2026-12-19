@@ -4,7 +4,7 @@
 // @name:zh-CN      ZenDesktop: 窗口动画
 // @description     Close, minimize, restore, launch and Alt+Tab animations for windows, including the macOS genie effect.
 // @description:zh-CN 为窗口的关闭、最小化、还原、启动和 Alt+Tab 切换加入动画，包含 macOS 神奇效果。
-// @version         1.6.17
+// @version         1.6.19
 // @author          ReDrag, Abdullah Masood, Potassiumuncher, Lanbo
 // @github          https://github.com/redrag2105
 // @donateUrl       https://ko-fi.com/redrag2105
@@ -142,6 +142,8 @@
 
 ## 更新日志
 
+- **1.6.19**：扩展 WinMac Dock 集成。启用后，所有会落向任务栏按钮的最小化/还原样式都可使用 Dock 图标作为目标；增加非阻塞 Dock 自动显示请求和 Dock 材质窗口层级放置。Dock 不可用时继续使用现有 Windows 任务栏定位。
+- **1.6.18**：新增可选 WinMac Dock 目标支持。开启「使用 WinMac Dock 作为神奇效果落点」后，仅在检测到完整 Dock 协议和有效图标坐标时让 macOS 神奇效果落到对应图标；协议不可用时继续使用现有 Windows 任务栏定位。保留当前按窗口所在显示器定位的默认策略。
 - **1.6.17**：合成截图被光标输入法提示气泡遮挡时，通过协作消息请求收起气泡后重试一次。需要输入法提示 Mod 0.2.5；其他遮挡仍拒绝截图。
 - **1.6.16**：音频覆盖层 region 使用窗口矩形坐标映射，修复区域端点在目标窗口外时 DPI 点转换失败、再次退回整窗遮挡判断的问题。
 - **1.6.15**：读取无 owner 音频覆盖窗口的有效 region，修复透明外框被当作整屏遮挡、导致文件管理器和设置最小化退回原生动画的问题。实际绘制区域仍参与遮挡检查。
@@ -389,15 +391,20 @@ itself is by **ReDrag** (MIT). Copyright of each part remains with its author.
     $description: "Mesh resolution, 8–96. Higher is smoother but costs more per frame; 24–32 suits low-end PCs. Default: 35."
     $description:zh-CN: "网格分辨率，范围 8–96。越高曲线越平滑，每帧开销也越大；低配电脑建议 24–32。默认 35。"
   - unhide_taskbar: true
-    $name: "Reveal auto-hidden taskbar"
-    $name:zh-CN: "临时显示自动隐藏的任务栏"
-    $description: "When the taskbar auto-hides, show it briefly during genie minimize so the window has a target. Default: on."
-    $description:zh-CN: "任务栏设为自动隐藏时，在神奇效果最小化期间临时显示任务栏，让窗口有落点。默认开启。"
+    $name: "Reveal auto-hidden taskbar or Dock"
+    $name:zh-CN: "临时显示自动隐藏的任务栏或 Dock"
+    $description: "When the taskbar or compatible WinMac Dock auto-hides, show it briefly during a target animation so the window has a visible destination. Default: on."
+    $description:zh-CN: "任务栏或兼容的 WinMac Dock 设为自动隐藏时，在目标动画期间临时显示，让窗口有可见落点。默认开启。"
   - unhide_duration_ms: 450
     $name: "Taskbar reveal time (ms)"
     $name:zh-CN: "任务栏显示时长（毫秒）"
     $description: "How long the taskbar stays visible, 0–5000 ms. Default: 450."
     $description:zh-CN: "任务栏临时显示的时长，范围 0–5000 毫秒。默认 450。"
+  - use_winmac_dock: false
+    $name: "Use WinMac Dock as the taskbar target"
+    $name:zh-CN: "使用 WinMac Dock 作为任务栏目标"
+    $description: "When the compatible WinMac Dock protocol is present, minimize and restore styles that target a taskbar button use the matching Dock icon. Falls back to the Windows taskbar when unavailable. Default: off."
+    $description:zh-CN: "检测到兼容的 WinMac Dock 协议时，原本落向任务栏按钮的最小化和还原样式会使用对应 Dock 图标。不可用时回退到 Windows 任务栏。默认关闭。"
   - show_desktop_top_window_only: false
     $name: "Optimize Show Desktop"
     $name:zh-CN: "优化「显示桌面」"
@@ -1132,6 +1139,10 @@ struct WindowAnimData {
     NativeMinimizeBarrier* nativeMinimizeBarrier{};
     ULONG_PTR animationSessionToken{};
     BOOL alphaOnlyCloseCompatibility{};
+    HWND dockWindow{};
+    POINT dockPoint{};
+    int dockEdge{-1};
+    int dockIconPixels{};
 };
 struct LaunchAnimData {
     HWND hWnd;
@@ -1447,6 +1458,7 @@ std::atomic<bool> g_switchAnimation{true};
 std::atomic<int> g_switchDurationMs{200};
 std::atomic<bool> g_unhideEnabled{false};
 std::atomic<int> g_unhideDurationMs{450};
+std::atomic<bool> g_useWinMacDock{false};
 std::atomic<bool> g_unloading{false};
 std::atomic<bool> g_nativeShowDesktopAnimations{false};
 std::atomic<bool> g_gpuAcceleration{true};
@@ -3402,6 +3414,9 @@ void LoadAnimSettings() {
     g_switchDurationMs.store(getInt(L"window_switch.duration_ms", 200, 50, 1000), std::memory_order_relaxed);
     g_genieTileCount.store(getInt(L"minimize_restore.genie_tile_count", 35, 8, 96), std::memory_order_relaxed);
     g_unhideEnabled.store(getBool(L"minimize_restore.unhide_taskbar", true), std::memory_order_relaxed);
+    g_useWinMacDock.store(
+        getBool(L"minimize_restore.use_winmac_dock", false),
+        std::memory_order_relaxed);
     // 0 is a valid "no extra wait", so only an unseeded set uses 450 here.
     g_unhideDurationMs.store(unseeded ? 450 : Clamp(Wh_GetIntSetting(L"minimize_restore.unhide_duration_ms"), 0, 5000), std::memory_order_relaxed);
     g_gpuAcceleration.store(
@@ -4588,6 +4603,141 @@ HWND FindTaskbarForMonitor(HMONITOR hMon) {
     }
     return hMainTray;
 }
+
+// Optional WinMac Dock integration. The Dock publishes these properties only
+// when its Genie minimize/restore integration is enabled. Keep this provider
+// separate from the Windows taskbar lookup so an absent or stale Dock never
+// changes the existing fallback path.
+struct WinMacDockTarget {
+    HWND window{};
+    POINT point{};
+    TaskbarEdge edge{TaskbarEdge::Bottom};
+    int iconPixels{};
+    HMONITOR monitor{};
+    bool valid{};
+};
+
+static TaskbarEdge WinMacDockEdgeToTaskbarEdge(int edge) {
+    // WinMac Dock protocol values are bottom=1, left=2, right=3, top=4.
+    switch (edge) {
+        case 1: return TaskbarEdge::Bottom;
+        case 2: return TaskbarEdge::Left;
+        case 3: return TaskbarEdge::Right;
+        case 4: return TaskbarEdge::Top;
+        default: return TaskbarEdge::Bottom;
+    }
+}
+
+struct WinMacDockSearch {
+    HWND app{};
+    HMONITOR preferredMonitor{};
+    ATOM edgeAtom{};
+    wchar_t itemKey[64]{};
+    WinMacDockTarget best{};
+    int bestRank{-1};
+};
+
+static BOOL CALLBACK FindWinMacDockWindow(HWND candidate, LPARAM param) {
+    auto& search = *reinterpret_cast<WinMacDockSearch*>(param);
+    const int rawEdge = static_cast<int>(reinterpret_cast<INT_PTR>(
+        GetPropW(candidate, MAKEINTRESOURCEW(search.edgeAtom))));
+    if (rawEdge < 1 || rawEdge > 4) return TRUE;
+
+    const DWORD center = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(
+        GetPropW(candidate, L"WinMac.Dock.GenieCenter.v2")));
+    if (!center) return TRUE;
+
+    const POINT midpoint{static_cast<short>(LOWORD(center)),
+                         static_cast<short>(HIWORD(center))};
+    const HMONITOR dockMonitor =
+        MonitorFromPoint(midpoint, MONITOR_DEFAULTTONEAREST);
+    const bool preferred = dockMonitor == search.preferredMonitor;
+
+    // Phase one intentionally uses only the Dock's published per-window
+    // property. The protocol also offers a synchronous lookup message, but
+    // querying it from the minimize/restore hook would add an unbounded UI
+    // dependency to the first animation. A missing item falls back to the
+    // existing taskbar provider. Message-based lookup belongs to a later
+    // asynchronous integration phase.
+    const DWORD item = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(
+        GetPropW(candidate, search.itemKey)));
+
+    // A midpoint can identify the Dock, but it cannot identify the matching
+    // application icon. Use it only as a last-ranked fallback when the Dock
+    // itself has no per-window item yet.
+    const int rank = (item ? 2 : 0) + (preferred ? 1 : 0);
+    if (rank <= search.bestRank) return TRUE;
+
+    const DWORD packed = item ? item : center;
+    search.best.window = candidate;
+    search.best.point = POINT{static_cast<short>(LOWORD(packed)),
+                              static_cast<short>(HIWORD(packed))};
+    search.best.edge = WinMacDockEdgeToTaskbarEdge(rawEdge);
+    search.best.iconPixels = std::clamp(static_cast<int>(reinterpret_cast<INT_PTR>(
+        GetPropW(candidate, L"WinMac.Dock.GenieIconPixels.v2"))), 0, 256);
+    search.best.monitor = dockMonitor;
+    search.best.valid = item != 0 && dockMonitor == search.preferredMonitor;
+    search.bestRank = rank;
+    return rank == 3 ? FALSE : TRUE;
+}
+
+static WinMacDockTarget GetWinMacDockTarget(HWND hWndApp) {
+    WinMacDockTarget result{};
+    if (!g_useWinMacDock.load(std::memory_order_relaxed) || !hWndApp) {
+        return result;
+    }
+
+    // A compatible Dock can explicitly ask Windows to keep its default
+    // minimize behavior. Respect that signal so enabling this integration
+    // never creates a second animation over the Dock's own policy.
+    if (GlobalFindAtomW(L"WinMac.Dock.GenieLookup.v3")) {
+        HANDLE useDefault = OpenEventW(
+            SYNCHRONIZE, FALSE, L"Local\\WinMac.Dock.UseDefaultMinimize.v1");
+        if (useDefault) {
+            CloseHandle(useDefault);
+            return result;
+        }
+    }
+
+    const ATOM edgeAtom = GlobalFindAtomW(L"WinMac.Dock.GenieEdge.v2");
+    if (!edgeAtom) return result;
+
+    WinMacDockSearch search{};
+    search.app = hWndApp;
+    search.preferredMonitor =
+        MonitorFromWindow(hWndApp, MONITOR_DEFAULTTONEAREST);
+    search.edgeAtom = edgeAtom;
+    swprintf_s(search.itemKey, L"WinMac.Dock.GenieItem.%X",
+               static_cast<unsigned>(reinterpret_cast<ULONG_PTR>(hWndApp)));
+    EnumWindows(FindWinMacDockWindow, reinterpret_cast<LPARAM>(&search));
+    return search.best.valid ? search.best : WinMacDockTarget{};
+}
+
+static bool RequestWinMacDockReveal(const WinMacDockTarget& target,
+                                    int animationDurationMs,
+                                    int configuredRevealMs) {
+    if (!target.valid || !target.window || !IsWindow(target.window) ||
+        !g_useWinMacDock.load(std::memory_order_relaxed) ||
+        !g_unhideEnabled.load(std::memory_order_relaxed)) {
+        return false;
+    }
+
+    static const UINT revealMessage =
+        RegisterWindowMessageW(L"WinMac.Dock.GenieReveal.v1");
+    if (!revealMessage) return false;
+
+    const int holdMs = std::max(animationDurationMs, configuredRevealMs);
+    if (!PostMessageW(target.window, revealMessage,
+                      static_cast<WPARAM>(std::max(0, holdMs)), 0)) {
+        if (IsDiagnosticLoggingEnabled()) {
+            Wh_Log(L"WinMac Dock reveal request failed hwnd=%p error=%lu",
+                   target.window, static_cast<unsigned long>(GetLastError()));
+        }
+        return false;
+    }
+    return true;
+}
+
 static UINT GetWindowDpiCompat(HWND hWnd) {
     using GetDpiForWindow_t = UINT(WINAPI*)(HWND);
     static const auto getDpiForWindow = reinterpret_cast<GetDpiForWindow_t>(
@@ -9989,13 +10139,24 @@ private:
                 break;
         }
         // Original engine: a 22 px wide neck aimed at the button center,
-        // 33 px (DPI scaled) deep into the taskbar from its inner edge.
+        // 33 px (DPI scaled) deep into the taskbar from its inner edge. A
+        // compatible WinMac Dock publishes the actual icon size, so use that
+        // dimension only when the optional Dock target is active.
+        float iconWidth = 22.0f;
+        float iconDepth = 33.0f * taskbarDpiScale;
+        if (data->dockWindow && data->dockIconPixels > 0) {
+            if (horizontalTaskbar) {
+                iconWidth = static_cast<float>(data->dockIconPixels);
+            } else {
+                iconDepth = static_cast<float>(data->dockIconPixels);
+            }
+        }
         const float along = horizontalTaskbar ? dockXf : dockY;
         const float edge = horizontalTaskbar ? dockY : dockXf;
         const bool mirrored = taskbarEdge == TaskbarEdge::Top ||
                               taskbarEdge == TaskbarEdge::Left;
-        macIconGeom = {along - 11.0f, mirrored ? -edge : edge, 22.0f,
-                       33.0f * taskbarDpiScale};
+        macIconGeom = {along - iconWidth * 0.5f, mirrored ? -edge : edge,
+                       iconWidth, iconDepth};
 
         const MacGenieGeometry& wg = macWindowGeom;
         const MacGenieGeometry& ig = macIconGeom;
@@ -10314,6 +10475,11 @@ public:
             data->hRealWnd, hTray, mmi,
             data->requestedUnhide || data->deferredMinimize);
         taskbarEdge = taskbarGeometry.edge;
+        if (data->dockWindow && data->dockEdge >= 0 && data->dockEdge <= 3) {
+            taskbarEdge = static_cast<TaskbarEdge>(data->dockEdge);
+            taskbarDpiScale = static_cast<float>(GetAnimationSpaceDpi(
+                data->hRealWnd, data->dockWindow)) / 96.0f;
+        }
         const bool horizontalTaskbar =
             IsHorizontalTaskbar(taskbarEdge);
         const float buttonWidth =
@@ -10321,7 +10487,12 @@ public:
         const float buttonHeight =
             (horizontalTaskbar ? 40.0f : 48.0f) * taskbarDpiScale;
         const float buttonInset = 2.0f * taskbarDpiScale;
-        if (horizontalTaskbar) {
+        if (data->dockWindow) {
+            dockXf = static_cast<float>(data->dockPoint.x);
+            dockY = static_cast<float>(data->dockPoint.y);
+            taskbarButtonCenterX = dockXf;
+            taskbarButtonCenterY = dockY;
+        } else if (horizontalTaskbar) {
             dockXf = static_cast<float>(
                 Clamp(data->targetDockX, monLeft, monRight));
             dockY = Clamp(taskbarGeometry.innerEdge,
@@ -10549,7 +10720,43 @@ public:
         if (boundH < 1) boundH = 1;
         totalMs = (double)data->durationMs;
     }
+    bool PlaceGhostForWinMacDock(bool firstFrame) {
+        if (!data->dockWindow || !IsWindow(data->dockWindow) || !hGhost) {
+            return false;
+        }
+
+        HWND material = static_cast<HWND>(GetPropW(
+            data->dockWindow, L"WinMac.Dock.GenieMaterial.v3"));
+        if (!material || !IsWindow(material)) return false;
+
+        DWORD dockPid = 0, materialPid = 0;
+        if (!GetWindowThreadProcessId(data->dockWindow, &dockPid) ||
+            !GetWindowThreadProcessId(material, &materialPid) ||
+            dockPid != materialPid || !IsWindowVisible(data->dockWindow) ||
+            !IsWindowVisible(material)) {
+            return false;
+        }
+
+        // Insert the ghost immediately below the Dock material surface. The
+        // Dock remains visible above the animation while the ghost stays in
+        // the same top-level band. Reapply this after each frame because Dock
+        // magnification and reveal can reorder its material window.
+        if (firstFrame || GetWindow(hGhost, GW_HWNDPREV) != material) {
+            const UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                               SWP_NOOWNERZORDER |
+                               (firstFrame ? SWP_SHOWWINDOW : 0);
+            if (SetWindowPos_Original(hGhost, material, 0, 0, 0, 0,
+                                      flags)) {
+                return true;
+            }
+            if (firstFrame) ShowWindow_Original(hGhost, SW_SHOWNOACTIVATE);
+            return false;
+        }
+        return true;
+    }
+
     void ShowGhostNoActivate() {
+        if (data->dockWindow && PlaceGhostForWinMacDock(true)) return;
         if (keepGhostBelowTaskbar) {
             HWND hTray = FindTaskbarForMonitor(data->hMon);
             if (hTray && IsWindow(hTray) &&
@@ -10945,8 +11152,13 @@ public:
             status ? status : L"unknown");
     }
     void OnFramePresented(bool synchronizeBeforeSignal) {
+        if (!firstFramePending && data->dockWindow) {
+            PlaceGhostForWinMacDock(false);
+        }
         if (!firstFramePending) return;
-        ShowGhostNoActivate();
+        if (!data->dockWindow || !PlaceGhostForWinMacDock(true)) {
+            ShowGhostNoActivate();
+        }
         if ((!data->isRising || data->hiddenByCloak) &&
             IsWindow(data->hRealWnd)) {
             // Reassert the real-window side of the handoff when the first ghost
@@ -12764,13 +12976,19 @@ bool StartAnimation(HWND hWnd, BOOL rising, LONG_PTR originalExStyle, BOOL cloak
         effectStyle = isClosing ? ResolveCloseEffectStyle()
                                 : ResolveMinRestoreEffectStyle();
     }
+    const WinMacDockTarget dockTarget =
+        (!isClosing && MinRestoreEffectTargetsTaskbarButton(effectStyle))
+            ? GetWinMacDockTarget(hWnd)
+            : WinMacDockTarget{};
     if (shuffledMinRestorePair && !pairedEffectToken) {
         pairedEffectToken = CreateMinRestorePairToken(effectStyle);
         publishPairToken = true;
     } else if (!isClosing && !shuffledMinRestorePair) {
         ClearMinRestorePair(hWnd);
     }
-    if (!isClosing && MinRestoreEffectTargetsTaskbarButton(effectStyle)) {
+    if (dockTarget.valid) {
+        learnedTarget = dockTarget.point;
+    } else if (!isClosing && MinRestoreEffectTargetsTaskbarButton(effectStyle)) {
         WCHAR windowTitle[256] = {0};
         GetWindowTextW(hWnd, windowTitle, 256);
         learnedTarget = GetTaskbarButtonPositionAsync(
@@ -12844,6 +13062,15 @@ bool StartAnimation(HWND hWnd, BOOL rising, LONG_PTR originalExStyle, BOOL cloak
         isClosing && RequiresExcelAlphaOnlyCloseConcealment(hWnd,
                                                            originalExStyle)
     };
+    if (data && dockTarget.valid) {
+        data->dockWindow = dockTarget.window;
+        data->dockPoint = dockTarget.point;
+        data->dockEdge = static_cast<int>(dockTarget.edge);
+        data->dockIconPixels = dockTarget.iconPixels;
+        RequestWinMacDockReveal(
+            dockTarget, durationMs,
+            g_unhideDurationMs.load(std::memory_order_relaxed));
+    }
     const bool initiatingHookWillSubmitMinimize =
         !rising && suppressNativeMinimizeOnFailure != nullptr;
     auto finalizeClaimAfterStartFailure = [&]() {
@@ -14282,7 +14509,11 @@ static MinimizeKick KickMinimizeAnimation(HWND hWnd, bool desktopFocusOnUnhide =
         effectStyle = ResolveMinRestoreEffectStyle();
     }
     const bool genieStyle = MinRestoreEffectRevealsTaskbar(effectStyle);
-    if (allowUnhide && genieStyle && g_unhideEnabled.load(std::memory_order_relaxed)) {
+    const bool dockTargetAvailable =
+        allowUnhide && genieStyle &&
+        GetWinMacDockTarget(hWnd).valid;
+    if (allowUnhide && genieStyle && !dockTargetAvailable &&
+        g_unhideEnabled.load(std::memory_order_relaxed)) {
         hMon = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
         hTray = FindTaskbarForMonitor(hMon);
         if (hTray) {

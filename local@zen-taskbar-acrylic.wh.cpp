@@ -4,7 +4,7 @@
 // @name:zh-CN      ZenDesktop: 任务栏美化
 // @description     Acrylic, blurred and transparent taskbar themes with adjustable color, blur, opacity and luminosity.
 // @description:zh-CN 为 Windows 11 任务栏提供亚克力与透明背景，颜色、模糊、不透明度和亮度可调。
-// @version         4.4.6
+// @version         4.4.19
 // @donateUrl       https://ifdian.net/a/Lanboo
 // @author          Lanbo & m417z
 // @github          https://github.com/Liset999
@@ -63,6 +63,19 @@
 
 ## 更新日志
 
+- **4.4.19**：移除「圆角分段小组件布局（Window Glass Layout）」主题（旧配置自动回退到「自定义玻璃」）；将新版任务栏右侧 `SystemTrayFrame` 的垂直下移改为仅对三个备选液态主题（`LiquidGlass Alt` / `Liquid Glass Alt` / `Liquid Classic Alt`）生效并调整为 `7px`，其余主题不再被统一下移；溢出栏弹窗改为读取 `SystemTray.ChevronIconView` 的 XAML 根节点真实坐标（`TransformToVisual(nullptr)`）并按窗口真实宽高比换算，解决居中/Dock 风格主题和 150% 等缩放下的水平偏位。
+- **4.4.18**：修正新版任务栏溢出栏的窗口锚点。溢出栏继续使用 Windows 原生的独立 XAML 弹窗，只在系统给它定位时把右边缘对齐到同一任务栏的溢出按钮；保留系统原生的垂直位置、尺寸和动画，不新增背景层。
+- **4.4.17**：将新版任务栏右侧 `SystemTrayFrame` 的整体垂直平移从 3px 调整为 4px，让托盘区域再向下对齐 1px；不移动单个图标，不改变溢出栏结构。
+- **4.4.16**：修正新版任务栏溢出栏的水平锚定。`Taskbar.OverflowToggleButton` 打开的 `SystemTray.NotificationAreaOverflow` 继续使用系统原有弹窗，只让现有溢出内容根和 `OverflowRootGrid` 贴靠右侧宿主，避免内容被默认居中到任务栏中间；不新增弹窗，也不写屏幕坐标。
+- **4.4.15**：在统一背景后补齐新版系统托盘外层的垂直位置。`SystemTrayFrame` 继续使用现有结构，只增加 3px 的整体 Y 方向平移，让右侧托盘与任务栏主体的 3px 上下内缩对齐；不移动单个图标，也不新增背景层。
+- **4.4.14**：将任务栏主体和系统托盘统一为同一可见背景。继续使用系统现有的 `SystemTrayFrame` 结构，清除托盘根容器的背景、边框、圆角和外边距，让右侧直接透出左侧任务栏主体；不新增托盘容器，也不复制第二套背景。
+- **4.4.13**：统一任务栏主体与系统托盘的背景链路。所有主题都移除托盘根容器自身的背景、边框和外边距，让 `SystemTrayFrameGrid` 透出任务栏主体的同一层背景；保留托盘图标、文字和内部间距样式。
+- **4.4.12**：修正 Liquid Glass、Liquid Glass 备选和 Apple Liquid Glass 系列的托盘面板垂直偏移。原主题给托盘根容器保留了 `Margin=6`，在新版任务栏高度下会让右侧面板下沉；现在让这组专属托盘表面填充同一任务栏框架，并保留其背景、圆角和边框画刷。
+- **4.4.11**：修正新版任务栏托盘容器的背景继承。无专属托盘背景的主题不再误套第二层 `CommonBgBrush`，改为透明并继承任务栏主体高度，避免右侧出现独立色块、边框和上下偏移；保留有专属托盘表面的主题规则。
+- **4.4.10**：将 21 个旧版自定义玻璃主题别名统一归并到「自定义玻璃」。旧配置值仍可读取，未自定义背景时保留原别名的画刷参数，已自定义背景时继续使用当前背景设置。
+- **4.4.9**：修正 Liquid Glass 备选主题的托盘高度传递。移除会把新版 SystemTrayFrame 收缩到内容高度的全局居中覆盖，并让新版 StackPanel 分支继承同一主题的托盘背景画刷；保留主题显式的 Grid/对齐/尺寸规则。
+- **4.4.8**：同步新版任务栏的托盘根容器画刷，并为没有显式对齐规则的主题补上托盘垂直居中，修复右侧系统托盘颜色不一致和偏上问题；保留已有主题的专属背景与对齐设置。
+- **4.4.7**：TAP 订阅连续失败时停止无限的 30 秒全量重挂，避免任务栏背景被周期性拆除重建而短暂变黑；保留启动阶段的有限重试和 TaskbarCreated 恢复。
 - **4.4.6**：将任务栏高度、图标大小和按钮宽度拆分为独立 Mod。兼容 Windhawk 2.0 的数字设置。XAML/TAP 初始化失败时取消重启 Explorer 提示，合并重复失败通知并在快速重试后进入低频恢复，卸载时停止恢复。
 
 
@@ -583,7 +596,6 @@ from the **TranslucentTB** project.
       $options:
       - "": "无"
       - TranslucentTaskbar: "自定义玻璃（Custom Glass）"
-      - WindowGlass: "圆角分段小组件布局（Window Glass Layout）"
       - TintedGlass: "着色玻璃经典布局（Tinted Glass Layout）"
       - AppleLiquidGlass: "液态玻璃（Liquid Glass）"
       - AppleLiquidGlassClassic: "液态玻璃 - 经典（Liquid Glass Classic）"
@@ -3497,205 +3509,6 @@ const Theme g_themePlasma = {{
     L"StartButton=default",
     L"WindhawkBlur=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#cc2a2e32\" />",
     L"Acrylic=<AcrylicBrush TintColor=\"#2a2e32\" TintOpacity=\"0.8\" FallbackColor=\"#2a2e32\" />",
-}};
-
-const Theme g_themeWindowGlass = {{
-    ThemeTargetStyles{L"Taskbar.TaskbarFrame > Grid#RootGrid@DockingStates", {
-        L"Tag=horizontal",
-        L"Tag@DockedTop=horizontal",
-        L"Tag@DockedBottom=horizontal",
-        L"Tag@DockedLeft=vertical",
-        L"Tag@DockedRight=vertical",
-        L"Tag=>taskbarDock"}},
-    ThemeTargetStyles{L"Taskbar.TaskbarFrame", {
-        L"MaxWidth={{taskbarDock==`vertical`?skip():`{{containerGridWidth>0?min($TaskbarFrameMaxWidth,containerGridWidth):$TaskbarFrameMaxWidth}}`}}",
-        L"Width={{taskbarDock==`vertical`?skip():`Auto`}}",
-        L"MinWidth:={{taskbarDock==`vertical`?skip():100}}",
-        L"Grid.Column=1"}},
-    ThemeTargetStyles{L"Taskbar.TaskbarFrame > Grid#RootGrid", {
-        L"Margin={{taskbarDock==`vertical`?`2,10,2,0`:`10,2,0,2`}}",
-        L"BorderThickness={{taskbarDock==`vertical`?`1,0.5,1,0`:`0.5,1,0,1`}}",
-        L"CornerRadius={{taskbarDock==`vertical`?$CornerRadius:`$CornerRadius,0,0,$CornerRadius`}}",
-        L"Background:=$Background",
-        L"Padding={{taskbarDock==`vertical`?`0,10,0,0`:`10,0,0,0`}}"}},
-    ThemeTargetStyles{L"Taskbar.TaskbarBackground#BackgroundControl > Windows.UI.Xaml.Controls.Grid > Windows.UI.Xaml.Shapes.Rectangle#BackgroundFill", {
-        L"Visibility=Collapsed"}},
-    ThemeTargetStyles{L"Taskbar.TaskbarBackground#BackgroundControl > Windows.UI.Xaml.Controls.Grid > Windows.UI.Xaml.Shapes.Rectangle#BackgroundStroke", {
-        L"Visibility=Collapsed"}},
-    ThemeTargetStyles{L"Taskbar.AugmentedEntryPointButton#AugmentedEntryPointButton > Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel", {
-        L"Margin=0,4,0,4",
-        L"Background:=Transparent",
-        L"CornerRadius=0",
-        L"BorderThickness=0,0,1,0",
-        L"BorderBrush:=#20808080",
-        L"Padding=2,0,5,0",
-        L"MaxWidth:=200"}},
-    ThemeTargetStyles{L"SystemTray.SystemTrayFrame", {
-        L"Grid.Column=2",
-        L"Width=Auto",
-        L"HorizontalAlignment=Left",
-        L"Margin=0"}},
-    ThemeTargetStyles{L"StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid", {
-        L"Margin={{taskbarDock==`vertical`?`2,0,2,0`:`0,2,0,2`}}",
-        L"Padding={{taskbarDock==`vertical`?`0,0,0,8`:`0,0,8,0`}}",
-        L"Background:=$Background",
-        L"BorderThickness={{taskbarDock==`vertical`?`1,0,1,0.5`:`0,1,0.5,1`}}",
-        L"CornerRadius={{taskbarDock==`vertical`?$CornerRadius:`0,$CornerRadius,$CornerRadius,0`}}"}},
-    ThemeTargetStyles{L":root > ScrollViewer > ScrollContentPresenter > Border > Grid", {
-        L"ColumnDefinitions:=<ColumnDefinitionCollection><ColumnDefinition Width=\"*\"/><ColumnDefinition Width=\"Auto\"/><ColumnDefinition Width=\"Auto\"/><ColumnDefinition Width=\"*\"/></ColumnDefinitionCollection>",
-        L"ActualWidth=>containerGridWidth"}},
-    ThemeTargetStyles{L"SystemTray.ChevronIconView", {
-        L"Padding=6,0,6,0",
-        L"CornerRadius=8",
-        L"Margin=2,0,0,0"}},
-    ThemeTargetStyles{L"SystemTray.NotifyIconView#NotifyItemIcon", {
-        L"Padding=6,0,6,0",
-        L"CornerRadius=8",
-        L"Margin=2,0,0,0"}},
-    ThemeTargetStyles{L"SystemTray.OmniButton", {
-        L"Padding=6,0,6,0",
-        L"CornerRadius=8",
-        L"Margin=2,0,0,0"}},
-    ThemeTargetStyles{L"SystemTray.CopilotIcon", {
-        L"Padding=6,0,6,0",
-        L"Margin=2,0,0,0"}},
-    ThemeTargetStyles{L"SystemTray.OmniButton#NotificationCenterButton > Grid > ContentPresenter > ItemsPresenter > StackPanel > ContentPresenter > SystemTray.IconView#SystemTrayIcon > Grid", {
-        L"Padding=$TrayPadding"}},
-    ThemeTargetStyles{L"SystemTray.IconView#SystemTrayIcon > Grid#ContainerGrid > ContentPresenter#ContentPresenter > Grid#ContentGrid > SystemTray.TextIconContent > Grid#ContainerGrid", {
-        L"Padding=10",
-        L"CornerRadius=10"}},
-    ThemeTargetStyles{L"SystemTray.StackListView#IconStack > ItemsPresenter > StackPanel > ContentPresenter > SystemTray.IconView#SystemTrayIcon", {
-        L"Padding=0"}},
-    ThemeTargetStyles{L"SystemTray.Stack#ShowDesktopStack", {
-        L"Visibility=Visible"}},
-    ThemeTargetStyles{L"Taskbar.Gripper#GripperControl", {
-        L"Width=Auto",
-        L"MinWidth=24"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Grid#AugmentedEntryPointContentGrid", {
-        L"Margin=4,0,0,0"}},
-    ThemeTargetStyles{L"TextBlock#TimeInnerTextBlock", {
-        L"FontSize=13",
-        L"FontFamily=vivo Sans EN VF",
-        L"Margin=0",
-        L"Padding=0",
-        L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"0\" />"}},
-    ThemeTargetStyles{L"TextBlock#DateInnerTextBlock", {
-        L"Visibility=Collapsed",
-        L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"-9\" />",
-        L"FontSize=11",
-        L"FontFamily=vivo Sans EN VF"}},
-    ThemeTargetStyles{L"TextBlock#InnerTextBlock[Text=\uE971]", {
-        L"Text=\uED14"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Grid#ConfirmatorMainGrid", {
-        L"CornerRadius=22",
-        L"BorderThickness=$BorderThickness",
-        L"BorderBrush:=$BorderBrush",
-        L"Background:=$Background"}},
-    ThemeTargetStyles{L"TextBlock#SearchBoxTextBlock", {
-        L"Text=Search",
-        L"FontSize=10",
-        L"FontFamily=vivo Sans EN VF"}},
-    ThemeTargetStyles{L"SystemTray.OmniButton#NotificationCenterButton > Grid > ContentPresenter > ItemsPresenter > StackPanel > ContentPresenter > SystemTray.IconView#SystemTrayIcon > Grid > Grid > SystemTray.TextIconContent", {
-        L"Visibility=Collapsed"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Button", {
-        L"BorderThickness=$BorderThickness"}},
-    ThemeTargetStyles{L"WindowsInternal.ComposableShell.Experiences.Switcher.AltTab > Windows.UI.Xaml.Controls.Grid#ModalRootGrid > Windows.UI.Xaml.Controls.Border#BackgroundElement", {
-        L"BorderThickness=0",
-        L"Background=Transparent",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"WindowsInternal.ComposableShell.Experiences.Switcher.AltTab > Windows.UI.Xaml.Controls.Grid#ModalRootGrid > Windows.UI.Xaml.Controls.Border#BackgroundElement > WindowsInternal.ComposableShell.Experiences.Switcher.SwitchItemList", {
-        L"Background:=$Background",
-        L"BorderThickness=$BorderThickness",
-        L"BorderBrush:=$BorderBrush",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"WindowsInternal.ComposableShell.Experiences.Switcher.VirtualDesktopBarElement#VirtualDesktopBar > Grid > Border", {
-        L"BorderThickness=$BorderThickness",
-        L"BorderBrush:=$BorderBrush",
-        L"Background:=$Background",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"WindowsInternal.ComposableShell.Experiences.Switcher.VirtualDesktopBarElement#VirtualDesktopBar", {
-        L"Width=Auto",
-        L"Visibility=Visible",
-        L"HorizontalAlignment=1"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Border#BackgroundDimmingLayer", {
-        L"Background:=Transparent"}},
-    ThemeTargetStyles{L"Taskbar.TaskListButton#TaskListButton", {
-        L"CornerRadius=10"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Border#SnapBarBorder", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"CornerRadius=$CornerRadius",
-        L"BorderThickness=$BorderThickness",
-        L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"10\" />",
-        L"Margin=0,0,0,-10"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Border#SnapPickerBorder", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"CornerRadius=$CornerRadius",
-        L"BorderThickness=$BorderThickness"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Border#SearchPillBackgroundElement", {
-        L"BorderBrush:=$ElementBorderBrush",
-        L"CornerRadius=$ElementCornerRadius",
-        L"BorderThickness=$ElementBorderThickness",
-        L"MaxWidth:=100",
-        L"Width=Auto"}},
-    ThemeTargetStyles{L"Taskbar.TaskbarExtensionElement", {
-        L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"0\" />"}},
-    ThemeTargetStyles{L"Taskbar.TaskListButtonPanel#ExperienceToggleButtonRootPanel", {
-        L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"0\" />"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.ToolTip > Windows.UI.Xaml.Controls.ContentPresenter#LayoutRoot", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"BorderThickness:=$BorderThickness",
-        L"CornerRadius=12"}},
-    ThemeTargetStyles{L"SearchUx.SearchUI.SearchButtonControl", {
-        L"MaxWidth:=300",
-        L"MinWidth:=10",
-        L"Width=Auto",
-        L"Margin=0"}},
-    ThemeTargetStyles{L"WindowsInternal.ComposableShell.Experiences.Switcher.VirtualDesktopBarElement > Windows.UI.Xaml.Controls.Grid#GridElement > Windows.UI.Xaml.Controls.Border#VirtualDesktopSwitcherBackground", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"BorderThickness=$BorderThickness",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Shapes.Rectangle#BackgroundFill", {
-        L"Fill:=$Background"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Border#OverflowFlyoutBackgroundBorder", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"BorderThickness=$BorderThickness",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.MenuFlyoutPresenter > Windows.UI.Xaml.Controls.Border", {
-        L"Background:=$Background",
-        L"BorderBrush:=$BorderBrush",
-        L"BorderThickness=$BorderThickness",
-        L"CornerRadius=$CornerRadius"}},
-    ThemeTargetStyles{L"Windows.UI.Xaml.Controls.Grid#HoverFlyoutGrid > Windows.UI.Xaml.Controls.Border#HoverFlyoutBackground", {
-        L"Background:=Transparent",
-        L"BorderBrush:=$BorderBrush",
-        L"BorderThickness=$BorderThickness",
-        L"CornerRadius=$CornerRadius"}},
-}, {
-    L"Translucent=<WindhawkBlur BlurAmount=\"15\" TintColor=\"#10808080\"/>",
-    L"Glass=<WindhawkBlur BlurAmount=\"5\" TintColor=\"{ThemeResource SystemChromeMediumColor}\" TintOpacity=\"0.7\" />",
-    L"Frosted=<WindhawkBlur BlurAmount=\"20\" TintColor=\"{ThemeResource SystemChromeMediumColor}\" TintOpacity=\"0.7\" />",
-    L"Acrylic=<WindhawkBlur BlurAmount=\"30\" TintColor=\"{ThemeResource SystemChromeMediumColor}\" TintOpacity=\"0.8\" />",
-    L"Background=$Glass",
-    L"BorderBrush=<LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0,1\"><GradientStop Color=\"#50808080\" Offset=\"0.0\" /><GradientStop Color=\"#30404040\" Offset=\"0.25\" /><GradientStop Color=\"#40808080\" Offset=\"1\" /></LinearGradientBrush>",
-    L"BorderBrush2=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#909090\" TintOpacity=\"0.2\"/>",
-    L"ElementBG=<SolidColorBrush Color=\"{ThemeResource SystemChromeLowColor}\" Opacity=\"0.3\" />",
-    L"ElementBorderThickness=0.3,0.3,0.3,1",
-    L"ElementBorderBrush=<LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0,1\"><GradientStop Color=\"#50808080\" Offset=\"1\" /><GradientStop Color=\"#50606060\" Offset=\"0.15\" /></LinearGradientBrush>",
-    L"ElementCornerRadius=12",
-    L"ElementSysColor=<SolidColorBrush Color=\"{ThemeResource SystemAccentColorLight1}\" Opacity=\"1\" />",
-    L"ElementSysColor2=<SolidColorBrush Color=\"{ThemeResource SystemAccentColorLight2}\" Opacity=\"1\" />",
-    L"ElementSysColor3=<SolidColorBrush Color=\"{ThemeResource SystemAccentColorLight3}\" Opacity=\"1\" />",
-    L"ElementSysColor4=<SolidColorBrush Color=\"{ThemeResource SystemAccentColorDark1}\" Opacity=\"1\" />",
-    L"BorderThickness=0.5,1,0.5,1",
-    L"CornerRadius=25",
-    L"TrayPadding=2,4,2,4",
-    L"Height=70",
-    L"TaskbarFrameMaxWidth=1895",
 }};
 
 const Theme g_themeWindowGlass_variant_Split = {{
@@ -12604,6 +12417,21 @@ using namespace std::string_view_literals;
 #define WH_WINRT_WINUI2
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
 
+void EnsureZenOverflowPopupSubclasses();
+void ZenTrackOverflowChevronElement(
+    winrt::Windows::UI::Xaml::FrameworkElement const& element,
+    PCWSTR fallbackClassName);
+extern thread_local std::unordered_set<HWND>
+    g_zenOverflowPopupSubclassedWindows;
+extern thread_local std::vector<
+    winrt::weak_ref<winrt::Windows::UI::Xaml::FrameworkElement>>
+    g_zenOverflowChevronElements;
+LRESULT CALLBACK ZenOverflowPopupSubclassProc(HWND hWnd,
+                                              UINT uMsg,
+                                              WPARAM wParam,
+                                              LPARAM lParam,
+                                              DWORD_PTR refData);
+
 using namespace winrt::Windows::UI::Xaml;
 
 namespace muxc = winrt::Microsoft::UI::Xaml::Controls;
@@ -19511,10 +19339,8 @@ void HandleClickThroughElement(FrameworkElement element) {
 // UWPSpy handles system XAML islands.
 void HandleClickThroughIslandRoot(
     winrt::Windows::Foundation::IInspectable const& inspectable) {
-    // ZenDesktop: the maximized layer also maps XamlRoots to their windows.
-    if (!g_settings.clickThroughTaskbar && !g_zenMaxLayerEnabled) {
-        return;
-    }
+    // Track XAML island roots unconditionally so click-through, maximized
+    // layer, and tray overflow anchoring can map a XamlRoot to its HWND.
 
     auto source = inspectable.try_as<wuxh::DesktopWindowXamlSource>();
     if (!source) {
@@ -20411,6 +20237,10 @@ void ApplyCustomizations(ElementId elementId,
     // Before the early return below: a repeater rarely has styles of its own,
     // but its item elements do.
     HandleVirtualizingRepeater(elementId, element);
+
+    // Track the live tray overflow button across all themes so the separate
+    // overflow popup window can align directly above it.
+    ZenTrackOverflowChevronElement(element, fallbackClassName);
 
     // Everything below holds `state` across calls that run arbitrary XAML work
     // and can re-enter, so keep the entry from being reaped underneath it.
@@ -21895,13 +21725,38 @@ void ZenApplyBrushPresets(StyleConstants& styleConstants) {
 }
 
 // Called after the theme styles, before the user's control styles, so that
-// the user can still override these.
-void ZenAddExtraStyles() {
+// the user can still override these. Newer Windows builds use a StackPanel for
+// the tray root, while older builds use a Grid. The taskbar frame owns the
+// single visible background. The tray root stays transparent so themes cannot
+// create a second surface with a different sampled color or inset.
+void ZenAddExtraStyles(bool moveTrayDown) {
     try {
-        AddElementCustomizationRules(L"Grid#SystemTrayFrameGrid",
-                                     {L"Background=Transparent"});
+        AddElementCustomizationRules(
+            L"StackPanel#SystemTrayFrameGrid, Grid#SystemTrayFrameGrid",
+            {L"Background=Transparent", L"BorderBrush=Transparent",
+             L"BorderThickness=0", L"CornerRadius=0", L"Margin=0",
+             L"VerticalAlignment=Stretch"});
+        std::vector<std::wstring> trayFrameStyles{
+            L"Background=Transparent", L"BorderBrush=Transparent",
+            L"BorderThickness=0", L"CornerRadius=0", L"Margin=0",
+            L"Height=Auto", L"VerticalAlignment=Stretch"};
+        if (moveTrayDown) {
+            trayFrameStyles.push_back(
+                L"RenderTransform:=<TranslateTransform X=\"0\" Y=\"7\" />");
+        }
         AddElementCustomizationRules(L"SystemTray.SystemTrayFrame",
-                                     {L"Background=Transparent"});
+                                     trayFrameStyles);
+        // The overflow flyout is a separate system-owned content tree. The
+        // window subclass above fixes the native popup anchor. These rules
+        // keep the existing flyout content and its background on the same
+        // right-side edge inside that window.
+        AddElementCustomizationRules(
+            L"ScrollViewer > ScrollContentPresenter > Border > "
+            L"SystemTray.NotificationAreaOverflow",
+            {L"HorizontalAlignment=Right"});
+        AddElementCustomizationRules(
+            L"SystemTray.NotificationAreaOverflow > Grid#OverflowRootGrid",
+            {L"HorizontalAlignment=Right"});
 
         if (PCWSTR foreground =
                 ZenLookupPreset(kZenTextColorPresets, L"look.textColorMode",
@@ -21948,77 +21803,79 @@ bool ZenBgPresetsLookCustomized() {
 void ProcessAllStylesFromSettings() {
     PCWSTR themeName = ZenGetStringSetting(L"look.theme", L"theme");
     const Theme* theme = nullptr;
-    // ZenDesktop: legacy TranslucentTaskbar_* presets from earlier versions.
     std::vector<PCWSTR> overrideStyleConstants;
+
+    // 4.4.10: the settings page keeps one Custom Glass option. These
+    // legacy ids remain readable so existing user settings keep working.
+    // Their historical brushes are used only when the user has not tuned
+    // the current Custom Glass background controls.
+    struct LegacyCustomGlassAlias {
+        PCWSTR name;
+        PCWSTR brush;
+    };
+    static constexpr LegacyCustomGlassAlias kLegacyAliases[] = {
+        {L"TranslucentTaskbar_Clear",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#00000000\"/>"},
+        {L"TranslucentTaskbar_Clear_90",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#1A000000\"/>"},
+        {L"TranslucentTaskbar_Clear_80",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#33000000\"/>"},
+        {L"TranslucentTaskbar_Clear_70",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#4D000000\"/>"},
+        {L"TranslucentTaskbar_LightFog_High",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#0AFFFFFF\"/>"},
+        {L"TranslucentTaskbar_LightFog",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#20FFFFFF\"/>"},
+        {L"TranslucentTaskbar_LightFog_Low",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#40FFFFFF\"/>"},
+        {L"TranslucentTaskbar_Acrylic_High",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#20FFFFFF\"/>"},
+        {L"TranslucentTaskbar_Acrylic",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#50FFFFFF\"/>"},
+        {L"TranslucentTaskbar_Acrylic_Low",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#80FFFFFF\"/>"},
+        {L"TranslucentTaskbar_Acrylic_90",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#E6FFFFFF\"/>"},
+        {L"TranslucentTaskbar_Acrylic_80",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#CCFFFFFF\"/>"},
+        {L"TranslucentTaskbar_DarkGlass_90",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#E6121214\"/>"},
+        {L"TranslucentTaskbar_DarkGlass_80",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#CC121214\"/>"},
+        {L"TranslucentTaskbar_DarkGlass_High",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#40121214\"/>"},
+        {L"TranslucentTaskbar_DarkGlass",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#80121214\"/>"},
+        {L"TranslucentTaskbar_DarkGlass_Low",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#C0121214\"/>"},
+        {L"TranslucentTaskbar_FrostedWhite",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"20\" TintColor=\"#B0FFFFFF\"/>"},
+        {L"SimplyTransparent",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#00000000\"/>"},
+        {L"Lucent",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#66000000\"/>"},
+        {L"Lucent_variant_Light",
+         L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#66000000\"/>"},
+    };
+
+    PCWSTR legacyBrush = nullptr;
+    for (const auto& alias : kLegacyAliases) {
+        if (wcscmp(themeName, alias.name) == 0) {
+            legacyBrush = alias.brush;
+            break;
+        }
+    }
+
     // ZenDesktop: an empty theme means "None", unless the settings are
     // missing altogether, in which case use the default theme.
     if (wcscmp(themeName, L"TranslucentTaskbar") == 0 ||
-        (!*themeName && ZenSettingsUnseeded())) {
+        (!*themeName && ZenSettingsUnseeded()) || legacyBrush) {
         theme = &g_themeTranslucentTaskbar;
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Clear") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#00000000\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Clear_90") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#1A000000\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Clear_80") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#33000000\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Clear_70") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#4D000000\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_LightFog_High") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#0AFFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_LightFog") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#20FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_LightFog_Low") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"10\" TintColor=\"#40FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Acrylic_High") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#20FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Acrylic") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#50FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Acrylic_Low") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#80FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Acrylic_90") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#E6FFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_Acrylic_80") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#CCFFFFFF\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_DarkGlass_90") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#E6121214\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_DarkGlass_80") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#CC121214\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_DarkGlass_High") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#40121214\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_DarkGlass") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#80121214\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_DarkGlass_Low") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"30\" TintColor=\"#C0121214\"/>" };
-    } else if (wcscmp(themeName, L"TranslucentTaskbar_FrostedWhite") == 0) {
-        theme = &g_themeTranslucentTaskbar;
-        overrideStyleConstants = { L"CommonBgBrush=<WindhawkBlur BlurAmount=\"20\" TintColor=\"#B0FFFFFF\"/>" };
+        if (legacyBrush && !ZenBgPresetsLookCustomized()) {
+            overrideStyleConstants = {legacyBrush};
+        }
     } else if (wcscmp(themeName, L"DockLike") == 0) {
         theme = &g_themeDockLike;
-    } else if (wcscmp(themeName, L"SimplyTransparent") == 0) {
-        // 4.4.3: removed duplicate of Custom Glass — map to TranslucentTaskbar.
-        // Approximate fully-transparent look only when bg presets look uncustomized.
-        theme = &g_themeTranslucentTaskbar;
-        if (!ZenBgPresetsLookCustomized()) {
-            overrideStyleConstants = {
-                L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#00000000\"/>"};
-        }
     } else if (wcscmp(themeName, L"Squircle") == 0) {
         // Weather widget on the right.
         // https://www.reddit.com/r/Windows11/comments/1dnew8x/my_weather_widget_is_on_the_right_side/
@@ -22040,15 +21897,6 @@ void ProcessAllStylesFromSettings() {
         theme = &g_themeWinVista;
     } else if (wcscmp(themeName, L"CleanSlate") == 0) {
         theme = &g_themeCleanSlate;
-    } else if (wcscmp(themeName, L"Lucent") == 0 ||
-               wcscmp(themeName, L"Lucent_variant_Light") == 0) {
-        // 4.4.3: removed — Lucent was a gradient-transparent bar; approximate with
-        // near-clear Custom Glass. Button chrome of Lucent is not preserved.
-        theme = &g_themeTranslucentTaskbar;
-        if (!ZenBgPresetsLookCustomized()) {
-            overrideStyleConstants = {
-                L"CommonBgBrush=<WindhawkBlur BlurAmount=\"0\" TintColor=\"#66000000\"/>"};
-        }
     } else if (wcscmp(themeName, L"SunValley") == 0) {
         theme = &g_themeSunValley;
     } else if (wcscmp(themeName, L"21996Taskbar") == 0) {
@@ -22067,8 +21915,6 @@ void ProcessAllStylesFromSettings() {
         theme = &g_themeAeris;
     } else if (wcscmp(themeName, L"Plasma") == 0) {
         theme = &g_themePlasma;
-    } else if (wcscmp(themeName, L"WindowGlass") == 0) {
-        theme = &g_themeWindowGlass;
     } else if (wcscmp(themeName, L"WindowGlass_variant_Split") == 0) {
         theme = &g_themeWindowGlass_variant_Split;
     } else if (wcscmp(themeName, L"WindowGlass_variant_FullLength") == 0) {
@@ -22178,7 +22024,11 @@ void ProcessAllStylesFromSettings() {
         }
     }
 
-    ZenAddExtraStyles();
+    const bool moveTrayDown =
+        theme == &g_themeLiquidGlass_variant_Alternate ||
+        theme == &g_themeAppleLiquidGlass_variant_Alternate ||
+        theme == &g_themeAppleLiquidGlass_variant_Classic_Alternate;
+    ZenAddExtraStyles(moveTrayDown);
 
     for (int i = 0;; i++) {
         try {
@@ -22248,6 +22098,13 @@ void UninitializeForCurrentThread() {
             hWnd, TaskbarSurfaceSubclassProc);
     }
     g_taskbarSurfaceSubclassedWindows.clear();
+
+    for (HWND hWnd : g_zenOverflowPopupSubclassedWindows) {
+        WindhawkUtils::RemoveWindowSubclassFromAnyThread(
+            hWnd, ZenOverflowPopupSubclassProc);
+    }
+    g_zenOverflowPopupSubclassedWindows.clear();
+    g_zenOverflowChevronElements.clear();
 
     // Restore taskbars clipped for click-through, then drop tracking (revokers
     // auto-unhook LayoutUpdated).
@@ -22347,6 +22204,7 @@ void InitializeForCurrentThread() {
     }
 
     EnsureTaskbarSurfaceSubclasses();
+    EnsureZenOverflowPopupSubclasses();
 
     ProcessAllStylesFromSettings();
 
@@ -22369,7 +22227,6 @@ std::atomic<bool> g_zenUnloading;
 std::mutex g_zenTapRetryMutex;
 PTP_TIMER g_zenTapRetryTimer;  // Guarded by g_zenTapRetryMutex.
 constexpr int kZenTapRetryDelaysSeconds[] = {4, 8, 15};
-constexpr int kZenTapRetryCooldownSeconds = 30;
 size_t g_zenTapRetryAttempt;  // Guarded by g_zenTapRetryMutex.
 bool g_zenTapRetryPending;   // Guarded by g_zenTapRetryMutex.
 
@@ -22385,10 +22242,12 @@ bool ZenScheduleTapRetry() {
         return false;
     }
     if (g_zenTapRetryPending) return true;
-    bool cooldown = g_zenTapRetryAttempt >= ARRAYSIZE(kZenTapRetryDelaysSeconds);
-    int delay = cooldown
-                    ? kZenTapRetryCooldownSeconds
-                    : kZenTapRetryDelaysSeconds[g_zenTapRetryAttempt++];
+    if (g_zenTapRetryAttempt >= ARRAYSIZE(kZenTapRetryDelaysSeconds)) {
+        Wh_Log(L"TAP recovery retry budget exhausted; suppressing periodic "
+               L"full taskbar rebuild");
+        return false;
+    }
+    int delay = kZenTapRetryDelaysSeconds[g_zenTapRetryAttempt++];
     g_zenTapRetryPending = true;
 
     // Negative: relative to now, in 100-nanosecond units.
@@ -22398,13 +22257,8 @@ bool ZenScheduleTapRetry() {
     dueTimeFt.dwLowDateTime = dueTime.LowPart;
     dueTimeFt.dwHighDateTime = dueTime.HighPart;
     SetThreadpoolTimer(g_zenTapRetryTimer, &dueTimeFt, 0, 0);
-    if (cooldown) {
-        Wh_Log(L"Scheduled TAP recovery retry in %d seconds after bounded retries",
-               delay);
-    } else {
-        Wh_Log(L"Scheduled TAP retry %zu/%zu in %d seconds", g_zenTapRetryAttempt,
-               ARRAYSIZE(kZenTapRetryDelaysSeconds), delay);
-    }
+    Wh_Log(L"Scheduled TAP retry %zu/%zu in %d seconds", g_zenTapRetryAttempt,
+           ARRAYSIZE(kZenTapRetryDelaysSeconds), delay);
     return true;
 }
 
@@ -22445,6 +22299,10 @@ void InitializeSettingsAndTap() {
         // ZenDesktop: allow a later attempt instead of staying uninjected.
         g_initialized = false;
         ZenScheduleTapRetry();
+    } else {
+        // A successful injection starts a fresh recovery window for a later
+        // independent subscription failure.
+        ZenResetTapRetryBudget();
     }
 }
 
@@ -22508,6 +22366,251 @@ bool ZenIsExtraXamlHostClass(PCWSTR className) {
            _wcsicmp(className, L"TaskListThumbnailWnd") == 0;
 }
 
+thread_local std::unordered_set<HWND> g_zenOverflowPopupSubclassedWindows;
+thread_local std::vector<winrt::weak_ref<wux::FrameworkElement>>
+    g_zenOverflowChevronElements;
+
+void ZenTrackOverflowChevronElement(wux::FrameworkElement const& element,
+                                    PCWSTR fallbackClassName) {
+    if (!element ||
+        (fallbackClassName && !wcsstr(fallbackClassName, L"ChevronIconView"))) {
+        return;
+    }
+
+    try {
+        if (winrt::get_class_name(element) != L"SystemTray.ChevronIconView") {
+            return;
+        }
+        g_zenOverflowChevronElements.erase(
+            std::remove_if(
+                g_zenOverflowChevronElements.begin(),
+                g_zenOverflowChevronElements.end(),
+                [&](auto const& weak) {
+                    auto existing = weak.get();
+                    return !existing || existing == element;
+                }),
+            g_zenOverflowChevronElements.end());
+        g_zenOverflowChevronElements.push_back(winrt::make_weak(element));
+    } catch (...) {
+    }
+}
+
+bool ZenTryGetOverflowChevronScreenRect(HWND taskbar,
+                                        RECT const& taskbarRect,
+                                        RECT& outRect) {
+    if (!taskbar ||
+        GetWindowThreadProcessId(taskbar, nullptr) != GetCurrentThreadId()) {
+        return false;
+    }
+
+    g_zenOverflowChevronElements.erase(
+        std::remove_if(g_zenOverflowChevronElements.begin(),
+                       g_zenOverflowChevronElements.end(),
+                       [](auto const& weak) { return !weak.get(); }),
+        g_zenOverflowChevronElements.end());
+
+    for (auto const& weak : g_zenOverflowChevronElements) {
+        auto chevron = weak.get();
+        if (!chevron) {
+            continue;
+        }
+
+        try {
+            if (chevron.Visibility() != wux::Visibility::Visible) {
+                continue;
+            }
+            double width = chevron.ActualWidth();
+            double height = chevron.ActualHeight();
+            if (width <= 0 || height <= 0) {
+                continue;
+            }
+            auto xamlRoot = chevron.XamlRoot();
+            if (!xamlRoot) {
+                continue;
+            }
+            HWND islandHwnd = ResolveClickThroughIslandHwnd(xamlRoot);
+            if (!islandHwnd || GetAncestor(islandHwnd, GA_ROOT) != taskbar) {
+                continue;
+            }
+            RECT islandRect{};
+            if (!GetWindowRect(islandHwnd, &islandRect) ||
+                islandRect.right <= islandRect.left) {
+                continue;
+            }
+            // Use nullptr (the full XAML island root) instead of
+            // xamlRoot.Content(): in centered dock themes xamlRoot.Content()
+            // is centered inside the island (leaving out its horizontal offset,
+            // e.g. 720.7 vs 1074.7 DIP).
+            auto dip = chevron.TransformToVisual(nullptr).TransformBounds(
+                {0, 0, static_cast<float>(width), static_cast<float>(height)});
+            if (dip.Width <= 0 || dip.Height <= 0) {
+                continue;
+            }
+            double contentWidth = 0;
+            try {
+                contentWidth = xamlRoot.Size().Width;
+            } catch (...) {
+            }
+            if (contentWidth <= 0) {
+                if (auto content = xamlRoot.Content()) {
+                    if (auto contentFe = content.try_as<wux::FrameworkElement>()) {
+                        contentWidth = contentFe.ActualWidth();
+                    }
+                }
+            }
+            double islandWidth =
+                static_cast<double>(islandRect.right - islandRect.left);
+            double rasterScale = xamlRoot.RasterizationScale();
+            UINT islandDpi = GetDpiForWindow(islandHwnd);
+            double dpiScale = islandDpi ? islandDpi / 96.0 : 0.0;
+            double scale = (contentWidth > 0 && islandWidth > 0)
+                               ? (islandWidth / contentWidth)
+                               : (dpiScale > 0 ? dpiScale : rasterScale);
+            if (scale <= 0) {
+                scale = 1.0;
+            }
+            RECT rect{
+                islandRect.left + std::lround(dip.X * scale),
+                islandRect.top + std::lround(dip.Y * scale),
+                islandRect.left + std::lround((dip.X + dip.Width) * scale),
+                islandRect.top + std::lround((dip.Y + dip.Height) * scale),
+            };
+            if (rect.right <= rect.left || rect.bottom <= rect.top ||
+                rect.left < taskbarRect.left ||
+                rect.right > taskbarRect.right) {
+                continue;
+            }
+            outRect = rect;
+            return true;
+        } catch (...) {
+        }
+    }
+
+    return false;
+}
+
+struct ZenOverflowTaskbarSearch {
+    HMONITOR monitor;
+    HWND taskbar = nullptr;
+};
+
+HWND ZenFindOverflowTaskbar(HMONITOR monitor) {
+    ZenOverflowTaskbarSearch search{monitor};
+    EnumWindows(
+        [](HWND hWnd, LPARAM lParam) -> BOOL {
+            auto& search = *reinterpret_cast<ZenOverflowTaskbarSearch*>(lParam);
+            if (!IsTaskbarTopLevelWindow(hWnd) ||
+                MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST) !=
+                    search.monitor) {
+                return TRUE;
+            }
+
+            search.taskbar = hWnd;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return search.taskbar;
+}
+
+void ZenAlignOverflowPopup(HWND hWnd, WINDOWPOS* windowPos) {
+    if (!windowPos || (windowPos->flags & SWP_NOMOVE)) {
+        return;
+    }
+
+    RECT popupRect{};
+    int popupWidth = windowPos->cx;
+    if ((windowPos->flags & SWP_NOSIZE) || popupWidth <= 0) {
+        if (!GetWindowRect(hWnd, &popupRect)) {
+            return;
+        }
+        popupWidth = popupRect.right - popupRect.left;
+    }
+    if (popupWidth <= 0) {
+        return;
+    }
+
+    POINT popupCenter{windowPos->x + popupWidth / 2,
+                      windowPos->y + std::max(1, windowPos->cy) / 2};
+    HMONITOR monitor = MonitorFromPoint(popupCenter, MONITOR_DEFAULTTONEAREST);
+    HWND taskbar = ZenFindOverflowTaskbar(monitor);
+    if (!taskbar) {
+        return;
+    }
+
+    RECT taskbarRect{};
+    if (!GetWindowRect(taskbar, &taskbarRect)) {
+        return;
+    }
+
+    int taskbarThickness = taskbarRect.bottom - taskbarRect.top;
+    if (taskbarRect.right - taskbarRect.left <= taskbarThickness * 2) {
+        return;
+    }
+
+    // Center the popup horizontally above the real live SystemTray.ChevronIconView
+    // button (dock/centered themes move it away from TrayNotifyWnd.left).
+    // Leave the native Y placement untouched.
+    RECT chevronRect{};
+    int targetX = 0;
+    if (ZenTryGetOverflowChevronScreenRect(taskbar, taskbarRect, chevronRect)) {
+        targetX = (chevronRect.left + chevronRect.right - popupWidth) / 2;
+    } else {
+        RECT trayRect{};
+        HWND tray = FindWindowExW(taskbar, nullptr, L"TrayNotifyWnd", nullptr);
+        if (!tray || !GetWindowRect(tray, &trayRect) ||
+            trayRect.left <= taskbarRect.left ||
+            trayRect.left >= taskbarRect.right) {
+            return;
+        }
+        int overflowButtonWidth = std::max(1, taskbarThickness);
+        targetX = trayRect.left + overflowButtonWidth / 2 - popupWidth / 2;
+    }
+    targetX = std::max(static_cast<int>(taskbarRect.left), targetX);
+    targetX = std::min(targetX,
+                       static_cast<int>(taskbarRect.right) - popupWidth);
+    if (windowPos->x != targetX) {
+        windowPos->x = targetX;
+    }
+}
+
+LRESULT CALLBACK ZenOverflowPopupSubclassProc(HWND hWnd,
+                                              UINT uMsg,
+                                              WPARAM wParam,
+                                              LPARAM lParam,
+                                              DWORD_PTR) {
+    if (uMsg == WM_WINDOWPOSCHANGING) {
+        ZenAlignOverflowPopup(hWnd, reinterpret_cast<WINDOWPOS*>(lParam));
+    } else if (uMsg == WM_NCDESTROY) {
+        g_zenOverflowPopupSubclassedWindows.erase(hWnd);
+    }
+
+    return DefSubclassProc(hWnd, uMsg, wParam, lParam);
+}
+
+void EnsureZenOverflowPopupSubclass(HWND hWnd) {
+    WCHAR className[64];
+    if (!GetClassNameW(hWnd, className, ARRAYSIZE(className)) ||
+        _wcsicmp(className, L"TopLevelWindowForOverflowXamlIsland") != 0 ||
+        g_zenOverflowPopupSubclassedWindows.contains(hWnd)) {
+        return;
+    }
+
+    if (WindhawkUtils::SetWindowSubclassFromAnyThread(
+            hWnd, ZenOverflowPopupSubclassProc, 0)) {
+        g_zenOverflowPopupSubclassedWindows.insert(hWnd);
+    }
+}
+
+void EnsureZenOverflowPopupSubclasses() {
+    EnumThreadWindows(
+        GetCurrentThreadId(),
+        [](HWND hWnd, LPARAM) -> BOOL {
+            EnsureZenOverflowPopupSubclass(hWnd);
+            return TRUE;
+        },
+        0);
+}
+
 // Whether the current thread owns a window that Wh_ModUninit and
 // ReapplyTaskbarStyles reach (GetTaskbarUiWnd / GetXamlHostWnds), so that a
 // thread initialized lazily is also torn down.
@@ -22538,6 +22641,11 @@ void OnWindowCreated(HWND hWnd,
                      LPCWSTR lpClassName,
                      PCSTR funcName) {
     BOOL bTextualClassName = ((ULONG_PTR)lpClassName & ~(ULONG_PTR)0xffff) != 0;
+
+    if (bTextualClassName &&
+        _wcsicmp(lpClassName, L"TopLevelWindowForOverflowXamlIsland") == 0) {
+        EnsureZenOverflowPopupSubclass(hWnd);
+    }
 
     // Only on an initialized thread, since teardown only visits those and a
     // subclass left behind would outlive the mod. A taskbar created before its
@@ -23459,7 +23567,7 @@ BOOL Wh_ModInit() {
             }
             if (!g_zenUnloading && !g_initialized) {
                 Wh_Log(L"Retrying TAP injection");
-                ReapplyTaskbarStyles(true);
+                InitializeSettingsAndTap();
             }
         },
         nullptr, nullptr);

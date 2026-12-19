@@ -4,7 +4,7 @@
 // @name:zh-CN      ZenDesktop: 任务栏音乐与歌词
 // @description     Compact media panel in the taskbar Widgets slot: album art, synced lyrics, playback buttons, and AI agent status.
 // @description:zh-CN 在任务栏左下角（小组件的位置）放一个音乐小面板：专辑封面、同步歌词、上一首／播放暂停／下一首，还能显示本机 AI 编程助手的状态。
-// @version         0.5.23
+// @version         0.5.35
 // @author          Lanbo
 // @github          https://github.com/Liset999
 // @donateUrl       https://ifdian.net/a/Lanboo
@@ -127,7 +127,8 @@ Codex、opencode 和 DeepSeek Harness 读 `AGENTS.md`（DeepSeek Harness 全局�
 ### 3. 钩子（不用助手配合，自动更新状态）
 片段都在 `install.ps1` 生成的 `snippets\` 文件夹里，路径已经填好。
 - Claude Code：把 `claude-code-settings.json` 里的 `hooks` 合并进 `~/.claude/settings.json`。
-- Codex：把 `codex-hooks.json` 放到 `~/.codex/hooks.json`（已有的话合并），然后在 Codex 里用 `/hooks` 信任这些钩子；也可以只用 `config.toml` 里的 `notify`，它只在一轮回答结束时触发。
+- Codex：把 `codex-hooks.json` 放到 `~/.codex/hooks.json`（已有的话合并），然后在 Codex 里用 `/hooks` 信任这些钩子；也可以只用 `config.toml` 里的
+otify`，它只在一轮回答结束时触发。
 - Antigravity：把 `antigravity-hooks.json` 放到 `~/.gemini/config/hooks.json`（已有的话把 `zen-status` 这一项合并进去），可在 … → Customizations → Hooks 里查看和开关。
 - opencode：把 `tools/ai-status/opencode/zen-status.js` 复制到 `~/.config/opencode/plugins/`。
 - DeepSeek Harness：钩子是可选的，要先装实验插件 `@deepseek-ai/dsh-hooks-claude-code`，步骤见 `tools/ai-status/README.md`。dsh 在 Windows 上用沙箱跑钩子，默认权限下钩子很可能写不进状态文件，所以请以 MCP 为主。
@@ -160,7 +161,28 @@ Codex、opencode 和 DeepSeek Harness 读 `AGENTS.md`（DeepSeek Harness 全局�
 
 ## 更新日志
 
-- **0.5.23**：兼容 Windhawk 2.0：数字和布尔设置改用兼容写法，同时保留原有配置。
+ - **0.5.35**：移除歌词横向滚动功能，恢复稳定的当前歌词显示；修复多个同优先级媒体会话时粘滞旧歌曲，优先跟随当前正在播放的音乐会话。
+
+ - **0.5.33**：修复实际歌词被省略号截断的问题。只有当前时间轴歌词才进入横向滚动，禁用省略号裁剪，并按每句超宽距离调整速度。
+
+ - **0.5.32**：修复单行歌词不滚动的问题，滚动显示现在同时适用于单行和双行歌词。
+
+- **0.5.31**：移除无法对当前设备提供可靠电量数据的设备电量功能，避免无效 HID 扫描和误导性显示。
+
+- **0.5.30**：为 2.4G 接收器和 USB HID 外设加入标准 HID Feature Report 电量探测，支持 VID_1D57/PID_FA65、VID_0C45/PID_800A 和 VID_0B05/PID_19B6。
+
+- **0.5.29**：过滤 ACPI 内置电池，只显示 Bluetooth、HID、USB 和 2.4G 接收器等外设电池。移除原始 PnP ID显示，避免名称乱码和信息挤压。
+
+- **0.5.28**：修复设备电量功能合并时重复定义 BatteryDisplayName 导致的编译错误，并修正设备标识路径分隔符转义。
+- **0.5.27**：新增默认关闭的歌词滑动显示。超出可用宽度的歌词才会滚动，鼠标悬停时暂停。
+
+- **0.5.26**：改进设备电量名称和状态显示，为同名 Bluetooth/HID 电池附加设备标识，仅在接近满值且系统报告 Idle 时显示“已充满”。
+
+ - **0.5.25**：优化 Explorer 注入时的启动顺序。任务栏 UI 线程先启动，媒体、歌词、AI 和天气/资源线程延后启动，避免启动阶段同步初始化和天气定位请求。
+
+- **0.5.24**：新增独立的「设备电量」开关。后台使用 Windows 标准 Battery API 枚举 Bluetooth、USB、HID 和标准电池设备，显示设备名、电量百分比及充电状态，读取失败的设备保留名称并优雅跳过。
+
+  - **0.5.23**：兼容 Windhawk 2.0：数字和布尔设置改用兼容写法，同时保留原有配置。
 
 - **0.5.21**：修复精简设置布局下「单击操作」等常用项不生效：以前仅当旧键 positionMode 非空才加载整段设置，导致界面已选「打开播放器」仍按默认展开；现以 common／general 布局探测为准加载。
 - **0.5.20**：多应用同时 Playing 时优先音乐播放器（Spotify／网易云／QQ 音乐等），B站／浏览器等低优先级源即使在播也不会长期抢走歌词；文件夹窗口 explorer 不再启动任何工作线程，设置变更不再刷屏。
@@ -524,6 +546,7 @@ Codex、opencode 和 DeepSeek Harness 读 `AGENTS.md`（DeepSeek Harness 全局�
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Devices.Geolocation.h>
+#include <winrt/Windows.Devices.Enumeration.h>
 
 #include <algorithm>
 #include <atomic>
@@ -822,6 +845,12 @@ static HANDLE g_cmdEvent = nullptr;   // auto-reset; UI thread -> media thread "
 
 static bool SleepOrStop(DWORD ms) {
     return WaitForSingleObject(g_stopEvent, ms) == WAIT_OBJECT_0;
+}
+
+// Let Explorer finish its initial taskbar setup before background workers touch
+// media services, status files, resource counters, or network-backed weather.
+static bool WaitForBackgroundStartupGrace(DWORD ms) {
+    return SleepOrStop(ms);
 }
 
 // Windhawk injects into every explorer.exe (including separate folder windows).
@@ -1586,6 +1615,7 @@ static void RequestLyrics(const LyricsQuery& q) {
 
 static void LyricsThread() {
     if (!WaitForTaskbarHostRole()) return;
+    if (WaitForBackgroundStartupGrace(3000)) return;
     std::unordered_map<std::wstring, std::shared_ptr<const Lyrics>> mem;
     std::vector<std::unique_ptr<ILyricsProvider>> providers;
     providers.push_back(std::make_unique<NeteaseProvider>());
@@ -1828,6 +1858,14 @@ static std::wstring PickStickyMediaApp(const std::vector<MediaSessionCandidate>&
     }
 
     const MediaSessionCandidate* sticky = findApp(st.stickyApp);
+    const MediaSessionCandidate* current = findApp(systemCurrentApp);
+    if (sticky && current && current->app != sticky->app && current->playing &&
+        MediaAppPriority(current->app) >= MediaAppPriority(sticky->app)) {
+        st.stickyApp = current->app;
+        st.challengerApp.clear();
+        st.challengerSince = 0;
+        return current->app;
+    }
     auto acceptChallenger = [&](const MediaSessionCandidate* challenger) -> std::wstring {
         if (!challenger) {
             st.challengerApp.clear();
@@ -1953,6 +1991,7 @@ static std::shared_ptr<const std::vector<BYTE>> ReadThumbnail(
 // ─────────────────────────────────────────────────────────────────────────────
 static void MediaThread() {
     if (!WaitForTaskbarHostRole()) return;
+    if (WaitForBackgroundStartupGrace(3000)) return;
     try {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
     } catch (...) {
@@ -2236,6 +2275,7 @@ static bool ReadSmallFileShared(const std::wstring& path, std::string& out) {
 
 static void AiThread() {
     if (!WaitForTaskbarHostRole()) return;
+    if (WaitForBackgroundStartupGrace(3000)) return;
     std::wstring dir = AiStatusDir();
     std::vector<std::wstring> procs;
     ULONGLONG lastProcScan = 0;
@@ -2788,6 +2828,8 @@ static void DrawLine(Gdiplus::Graphics& g, const Line& line, const Gdiplus::Font
     fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsMeasureTrailingSpaces);
     fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     Gdiplus::REAL x = r.X;
+    auto clip = g.Save();
+    g.SetClip(r);
     BYTE ta = (BYTE)((textColor >> 24) & 255);
     Gdiplus::SolidBrush sh{Gdiplus::Color(WithAlpha(shadow, (BYTE)(((shadow >> 24) & 255) * ta / 255)))};
     for (size_t i = 0; i < line.size(); ++i) {
@@ -2807,6 +2849,7 @@ static void DrawLine(Gdiplus::Graphics& g, const Line& line, const Gdiplus::Font
         x += box.Width;
         if (box.Width + 1 > avail) break;
     }
+    g.Restore(clip);
 }
 
 // What is drawn under the content. "none" draws nothing at all: no tint, no blur, no
@@ -3236,7 +3279,6 @@ static void PaintContent(Gdiplus::Graphics& g, Panel& panel, const Settings& s, 
             DrawLine(g, L.content.line1, font1, Gdiplus::RectF(tx, 0, tw, fh), L.text, L.shadow, so);
         }
     }
-
     if (L.showButtons) {
         for (int i = 0; i < 3; ++i) {
             const RECT& r = L.btnRc[i];
@@ -3260,7 +3302,7 @@ static std::wstring MakeSig(const Layout& L, Panel& panel, const Settings& s) {
            (panel.ui.art ? L"A" : L"a") + (L.content.aiOnly ? L"I" : L"i") + (L.bodyClickable ? L"C" : L"c") +
            std::to_wstring(g_settingsGen.load(std::memory_order_relaxed)) + L":" + std::to_wstring((int)s.panelBg) + (s.panelGlass ? L"G" : L"g") + std::to_wstring(s.fontSize) + s.font +
            (s.bold ? L"B" : L"b") + (panel.ui.dropHover ? L"H" : L"h") +
-           (L.vertical ? L"V" : L"H") + std::to_wstring((int)L.edge) + (L.vertScrollLyric ? L"S" : L"s") +
+            (L.vertical ? L"V" : L"H") + std::to_wstring((int)L.edge) + (L.vertScrollLyric ? L"S" : L"s") +
            L"\x1D" + LineKey(L.content.line1) + L"\x1D" + LineKey(L.content.line2);
 }
 
@@ -3719,6 +3761,12 @@ struct ResSampler {
 
 static void ExtrasThread() {
     if (!WaitForTaskbarHostRole()) return;
+    // Weather may perform location and HTTPS requests on its first iteration.
+    if (WaitForBackgroundStartupGrace(8000)) return;
+    try {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    } catch (...) {
+    }
     ResSampler res;
     ResolvedLoc locCache;
     ULONGLONG lastLocAt = 0;       // tick when location was last resolved
@@ -3739,17 +3787,19 @@ static void ExtrasThread() {
             auto ai = s.aiMode != AiMode::Off ? GetAi() : nullptr;
             idleResources = idleResources && (!ai || ai->empty());
         }
+        Extras e;
+        { std::lock_guard<std::mutex> lk(g_extrasLock); e = g_extras; }
         if ((s.xRes && expanded) || idleResources) {
-            Extras e;
-            { std::lock_guard<std::mutex> lk(g_extrasLock); e = g_extras; }
             res.Sample(e);
+        } else {
+            res.Close();
+            e.resKnown = false;
+        }
+
+        {
             std::lock_guard<std::mutex> lk(g_extrasLock);
             g_extras.cpu = e.cpu; g_extras.mem = e.mem; g_extras.gpu = e.gpu; g_extras.gpuKnown = e.gpuKnown;
             g_extras.down = e.down; g_extras.up = e.up; g_extras.resKnown = e.resKnown;
-        } else {
-            res.Close();
-            std::lock_guard<std::mutex> lk(g_extrasLock);
-            g_extras.resKnown = false;
         }
         ULONGLONG now = GetTickCount64();
         // 文件中转: only the background worker checks filesystem paths.
@@ -3797,6 +3847,7 @@ static void ExtrasThread() {
         if (SleepOrStop(1000)) break;
     }
     res.Close();
+    winrt::uninit_apartment();
 }
 
 static Extras GetExtras() {
@@ -5896,11 +5947,13 @@ BOOL Wh_ModInit() {
     }
     try {
         g_threads = new WorkerThreads;
+        // Start the taskbar UI first. Background workers are intentionally delayed
+        // so their initialization cannot compete with Explorer startup.
+        g_threads->ui = std::thread(UiThread);
         g_threads->lyrics = std::thread(LyricsThread);
         g_threads->media = std::thread(MediaThread);
         g_threads->ai = std::thread(AiThread);
         g_threads->extras = std::thread(ExtrasThread);
-        g_threads->ui = std::thread(UiThread);
     } catch (...) {
         Wh_Log(L"Failed to start worker threads");
         StopWorkers();

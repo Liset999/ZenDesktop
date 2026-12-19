@@ -3,7 +3,7 @@ import subprocess, tempfile, argparse
 p=argparse.ArgumentParser();p.add_argument('--compiler-dir',required=True,type=Path);a=p.parse_args()
 root=Path(__file__).resolve().parents[2]
 src=(root/'optional/local@windows-animations.wh.cpp').read_text(encoding='utf-8-sig')
-start=src.index('    void ShowGhostNoActivate() {');end=src.index('    bool CreateGhostWindow(',start)
+start=src.index('    bool PlaceGhostForWinMacDock(bool firstFrame) {');end=src.index('    bool CreateGhostWindow(',start)
 method=src[start:end]
 code=r'''
 #include <windows.h>
@@ -12,7 +12,7 @@ static HWND tray;
 static auto SetWindowPos_Original = SetWindowPos;
 static auto ShowWindow_Original = ShowWindow;
 static HWND FindTaskbarForMonitor(HMONITOR) { return tray; }
-struct Data { HMONITOR hMon{}; };
+struct Data { HMONITOR hMon{}; HWND dockWindow{}; };
 struct Animation {
     bool keepGhostBelowTaskbar = true;
     HWND hGhost{};

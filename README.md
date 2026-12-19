@@ -253,9 +253,9 @@ https://github.com/user-attachments/assets/82f305da-e65e-453f-ac8d-ff5a9edfc242
 
 | 文件 | 适合谁 |
 |---|---|
-| `ZenDesktop_OneKeyDeploy_v5.2.6.zip` | **大多数人选这个**。内含 Windhawk 联网安装器和全部 mod |
-| `ZenDesktop_OneKeyDeploy_v5.2.6_Offline.zip` | 网络差、Windhawk 总装不上的人。内含离线版 Windhawk 安装器，体积较大 |
-| `ZenDesktop_OneKeyDeploy_v5.2.6_Online.zip` | **已经装好 Windhawk** 的人。只含 mod 和脚本，最小 |
+| `ZenDesktop_OneKeyDeploy_v5.3.0.zip` | **大多数人选这个**。内含 Windhawk 联网安装器和全部 mod |
+| `ZenDesktop_OneKeyDeploy_v5.3.0_Offline.zip` | 网络差、Windhawk 总装不上的人。内含离线版 Windhawk 安装器，体积较大 |
+| `ZenDesktop_OneKeyDeploy_v5.3.0_Online.zip` | **已经装好 Windhawk** 的人。只含 mod 和脚本，最小 |
 
 ## 安装
 

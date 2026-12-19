@@ -4,7 +4,7 @@
 // @name:zh-CN      ZenDesktop: 文件管理器美化
 // @description     Translucent File Explorer with adjustable tint, transparent chrome, and glass desktop context menus.
 // @description:zh-CN 让 Windows 11 文件管理器整窗半透明模糊，色调可调，命令栏、地址栏、标签栏透明，并美化桌面与资源管理器的右键菜单。
-// @version         1.7.11
+// @version         1.7.21
 // @donateUrl       https://ifdian.net/a/Lanboo
 // @author          Lanbo & m417z
 // @github          https://github.com/Liset999
@@ -83,6 +83,26 @@
 - 同一时间只能有一个程序使用 XAML 诊断，处理方式由「高级：XAML 诊断冲突处理」决定：「弹窗询问」每次让你选择；「阻止其他程序」保证本 mod 生效，但对方可能失效；「允许其他程序」让对方生效，但本 mod 的样式可能失效。
 
 ## 更新日志
+
+- **1.7.21**：修复本 Mod 自己调用 XAML 诊断接口时误触发冲突弹窗的问题。仅豁免当前 Mod 的自调用，外部模块仍按原设置处理。
+
+- **1.7.20**：统一控制面板导航背景的窗口与离屏 DC 归属判定，避免同一页面在不同显示器的重绘路径下出现白色导航底。
+
+- **1.7.19**：修复控制面板详情页的白底下拉框和按钮被渲染成白字，并扩大控制面板离屏 DC 的安全归属判断，继续清理左侧导航白块。
+
+- **1.7.18**：修复深色控制面板中的单选框和复选框文字被误判为黑色的问题，并关联 ExplorerFrame 的控制面板离屏绘制 DC，减少导航区域白块漏清理。
+
+- **1.7.17**：修复副屏上的控制面板导航栏白块，并将深色背景上的中性黑色文字提升为白色。浅色控件背景仍保留黑色文字。
+
+- **1.7.16**：修复 1.7.15 误把深色文件列表文字全部改成黑色的问题。黑色文字仅用于能明确识别的经典浅色控件，文件列表、导航栏和普通 Explorer 文本继续使用深色主题的白色文字。
+
+- **1.7.15**：修复控制面板控件在不同屏幕、DPI 和 hover 重绘状态下文字颜色不一致的问题。深色内容模式下按当前 DC 的实际浅色背景选择黑色文字，统一覆盖按钮、下拉框和弹出列表的绘制路径。
+
+- **1.7.14**：修复深色透明文件管理器中的经典控制面板下拉框和按钮白底白字问题。仅对浅色背景的标准控件使用黑色文字，其他 Explorer 文本颜色保持原设置。
+
+- **1.7.13**：改进深色模式下的文件选中可见度。选中背景自适应为低透明度浅灰色，浅色模式继续使用原来的深色玻璃效果。
+
+- **1.7.12**：修复资源管理器重命名警告框和经典控制面板页面的文字、按钮文字空白或白化问题。普通 Win32/DirectUI 文本不再误走整窗透明度处理，保留文件列表等带明确绘制选项的透明文字路径。
 
 - **1.7.11**：修复控制面板顶部位图在透明文件管理器中残留白条的问题，按系统位图内容匹配并清除背景。
 
@@ -11435,6 +11455,66 @@ bool IsFileExplorerWindowPart(HWND hWnd) {
            TargetWindowType::FileExplorer;
 }
 
+// Control Panel's classic page is rendered by DirectUI into memory DCs that
+// can outlive the BeginPaint association. Identify only roots whose address
+// band still names Control Panel, so ordinary Explorer folders and menus keep
+// their native background handling.
+thread_local HWND g_controlPanelProbeRoot;
+thread_local ULONGLONG g_controlPanelProbeTick;
+thread_local bool g_controlPanelProbeResult;
+
+bool IsControlPanelExplorerRoot(HWND root) {
+    if (!root) {
+        return false;
+    }
+
+    ULONGLONG now = GetTickCount64();
+    if (root == g_controlPanelProbeRoot &&
+        now - g_controlPanelProbeTick < 1000) {
+        return g_controlPanelProbeResult;
+    }
+
+    struct Probe {
+        bool found;
+    } probe{false};
+
+    EnumChildWindows(
+        root,
+        [](HWND hWnd, LPARAM lParam) -> BOOL {
+            Probe& probe = *(Probe*)lParam;
+            WCHAR title[256];
+            if (!GetWindowTextW(hWnd, title, ARRAYSIZE(title))) {
+                return TRUE;
+            }
+            if (wcsstr(title, L"控制面板") ||
+                wcsstr(title, L"Control Panel")) {
+                probe.found = true;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        (LPARAM)&probe);
+
+    g_controlPanelProbeRoot = root;
+    g_controlPanelProbeTick = now;
+    g_controlPanelProbeResult = probe.found;
+    return probe.found;
+}
+
+HWND GetControlPanelEffectRoot(HWND window) {
+    if (!window || !g_entireWindowEffectWndForThread) {
+        return nullptr;
+    }
+
+    HWND root = GetAncestor(window, GA_ROOT);
+    HWND effectRoot = GetAncestor(g_entireWindowEffectWndForThread, GA_ROOT);
+    if (!root || root != effectRoot || !IsWindowVisible(root)) {
+        return nullptr;
+    }
+
+    return IsControlPanelExplorerRoot(root) ? root : nullptr;
+}
+
 struct DCWnd {
     HWND hWnd;
     bool fileExplorer;
@@ -11486,12 +11566,24 @@ bool IsEntireWindowEffectDC(HDC hdc) {
 
     HWND hWnd = WindowFromDC(hdc);
     if (hWnd) {
-        return IsFileExplorerWindowPart(hWnd);
+        if (IsFileExplorerWindowPart(hWnd)) {
+            return true;
+        }
+        return GetControlPanelEffectRoot(hWnd) != nullptr;
     }
 
-    // Memory DCs without a known window are skipped.
     const DCWnd* memoryDCWnd = GetMemoryDCWnd(hdc);
-    return memoryDCWnd && memoryDCWnd->fileExplorer;
+    if (memoryDCWnd) {
+        if (memoryDCWnd->fileExplorer) {
+            return true;
+        }
+        return GetControlPanelEffectRoot(memoryDCWnd->hWnd) != nullptr;
+    }
+
+    // DirectUI can create a Control Panel back buffer outside BeginPaint and
+    // without a stable WindowFromDC mapping. Keep the fallback limited to a
+    // visible Control Panel root on the current Explorer thread.
+    return GetControlPanelEffectRoot(g_entireWindowEffectWndForThread) != nullptr;
 }
 
 using BeginPaint_t = decltype(&BeginPaint);
@@ -11551,7 +11643,29 @@ bool FillRectWithAlpha(HDC hdc, const RECT* rect, COLORREF color, BYTE alpha);
 // selected rows match the translucent theme even when the system highlight is
 // an accent tint (hi-lo > 2 used to miss those).
 constexpr COLORREF kSelectionGlassColor = RGB(0x20, 0x20, 0x20);
+constexpr COLORREF kDarkSelectionGlassColor = RGB(0xE8, 0xE8, 0xE8);
 constexpr BYTE kSelectionGlassAlpha = 0x8C;  // ~55%
+constexpr BYTE kDarkSelectionGlassAlpha = 0x30;  // ~19%
+
+struct SelectionGlassStyle {
+    COLORREF color;
+    BYTE alpha;
+};
+
+SelectionGlassStyle GetSelectionGlassStyle(BYTE lightModeAlpha =
+                                                kSelectionGlassAlpha) {
+    if (!g_zenDarkContent.load(std::memory_order_relaxed)) {
+        return {kSelectionGlassColor, lightModeAlpha};
+    }
+
+    // A light overlay has much better contrast against the dark transparent
+    // file list. Scale state-specific theme alpha values to keep it subtle.
+    BYTE alpha = static_cast<BYTE>(
+        (static_cast<unsigned int>(lightModeAlpha) * kDarkSelectionGlassAlpha +
+         kSelectionGlassAlpha / 2) /
+        kSelectionGlassAlpha);
+    return {kDarkSelectionGlassColor, alpha};
+}
 
 bool IsNearNeutralInRange(COLORREF color,
                           int minChannel,
@@ -11627,9 +11741,10 @@ int WINAPI FillRect_Hook(HDC hDC, const RECT* lprc, HBRUSH hbr) {
             hbr = (HBRUSH)GetStockObject(BLACK_BRUSH);
         } else {
             if (IsSelectionOrHoverBrush(hDC, hbr, nullptr)) {
-                // Fixed dark glass (not the system highlight tint).
-                if (FillRectWithAlpha(hDC, lprc, kSelectionGlassColor,
-                                      kSelectionGlassAlpha)) {
+                // Adaptive glass (not the system highlight tint).
+                auto selection = GetSelectionGlassStyle();
+                if (FillRectWithAlpha(hDC, lprc, selection.color,
+                                      selection.alpha)) {
                     return TRUE;
                 }
             }
@@ -11652,8 +11767,9 @@ BOOL WINAPI PatBlt_Hook(HDC hdc, int x, int y, int w, int h, DWORD rop) {
         }
         if (IsSelectionOrHoverBrush(hdc, hbr, nullptr)) {
             RECT rc = {x, y, x + w, y + h};
-            if (FillRectWithAlpha(hdc, &rc, kSelectionGlassColor,
-                                  kSelectionGlassAlpha)) {
+            auto selection = GetSelectionGlassStyle();
+            if (FillRectWithAlpha(hdc, &rc, selection.color,
+                                  selection.alpha)) {
                 return TRUE;
             }
         }
@@ -11680,8 +11796,9 @@ BOOL WINAPI Rectangle_Hook(HDC hdc, int left, int top, int right, int bottom) {
         if (IsSelectionOrHoverBrush(hdc, hbr, nullptr)) {
             // GDI Rectangle excludes the right/bottom edges, matching FillRect.
             RECT rc = {left, top, right, bottom};
-            if (FillRectWithAlpha(hdc, &rc, kSelectionGlassColor,
-                                  kSelectionGlassAlpha)) {
+            auto selection = GetSelectionGlassStyle();
+            if (FillRectWithAlpha(hdc, &rc, selection.color,
+                                  selection.alpha)) {
                 return TRUE;
             }
         }
@@ -11825,10 +11942,18 @@ HDC WINAPI CreateCompatibleDC_Hook(HDC hdc) {
         return memDC;
     }
 
-    // uxtheme reuses its buffered paint DCs for other targets, so only comctl32
-    // DCs, which are created for each use, are tracked.
-    if (!IsHookCallerFromModule(__builtin_return_address(0), L"comctl32.dll",
-                                /*logMismatches=*/false)) {
+    // uxtheme reuses some buffered paint DCs. Track the short-lived DCs created
+    // by comctl32 and the legacy ExplorerFrame/Control Panel painters, which
+    // otherwise have no WindowFromDC association when they draw offscreen.
+    void* returnAddress = __builtin_return_address(0);
+    bool knownDoubleBufferCaller =
+        IsHookCallerFromModule(returnAddress, L"comctl32.dll",
+                               /*logMismatches=*/false) ||
+        IsHookCallerFromModule(returnAddress, L"ExplorerFrame.dll",
+                               /*logMismatches=*/false) ||
+        IsHookCallerFromModule(returnAddress, L"shell32.dll",
+                               /*logMismatches=*/false);
+    if (!knownDoubleBufferCaller) {
         return memDC;
     }
 
@@ -12104,10 +12229,11 @@ bool CalcExtTextOutRect(HDC hdc,
 bool PaintExtTextOutBackground(HDC hdc, const RECT* lprect) {
     COLORREF color = GetBkColor(hdc);
 
-    // ZenDesktop: selection highlight as fixed dark glass.
+    // ZenDesktop: selection highlight as adaptive glass.
     if (IsSelectionOrHoverColor(color)) {
-        return FillRectWithAlpha(hdc, lprect, kSelectionGlassColor,
-                                 kSelectionGlassAlpha);
+        auto selection = GetSelectionGlassStyle();
+        return FillRectWithAlpha(hdc, lprect, selection.color,
+                                 selection.alpha);
     }
 
     HBRUSH brush = CreateSolidBrush(color);
@@ -12137,9 +12263,13 @@ BOOL ExtTextOutWithAlpha(HDC hdc,
                                     lpDx);
     };
 
-    // Zero options is ordinary text output, including first-paint paths in
-    // Explorer. It still needs alpha when the glass covers the client area.
-    if (!lpString || !c || (GetTextAlign(hdc) & TA_UPDATECP)) {
+    // Zero options is used by ordinary Win32 and DirectUI controls, including
+    // Explorer's rename warning dialog and classic Control Panel pages. Those
+    // surfaces remain opaque, so applying the whole-window alpha path makes
+    // their text disappear or turn white. Keep the native path for them. The
+    // explicit ETO_CLIPPED/ETO_GLYPH_INDEX paths used by Explorer's glass
+    // content continue through the alpha renderer below.
+    if (!lpString || !c || !options || (GetTextAlign(hdc) & TA_UPDATECP)) {
         return original();
     }
 
@@ -12230,7 +12360,9 @@ BOOL ExtTextOutWithAlpha(HDC hdc,
 // dark blue / purple. Over a translucent dark window those become unreadable
 // ("ghost" text). Lift dark glyphs toward a light, hue-preserving tint when the
 // window is in dark content mode and the user has not forced a textColorMode.
-COLORREF LiftDarkTextForDarkGlass(COLORREF color) {
+bool ZenShouldUseDarkTextForControl(HDC hdc);
+
+COLORREF LiftDarkTextForDarkGlass(COLORREF color, HDC hdc = nullptr) {
     if (!g_zenDarkContent.load(std::memory_order_relaxed)) {
         return color;
     }
@@ -12239,9 +12371,14 @@ COLORREF LiftDarkTextForDarkGlass(COLORREF color) {
     int b = GetBValue(color);
     int hi = std::max({r, g, b});
     int lo = std::min({r, g, b});
-    // Only chromatic colors (Control Panel category links). Leave greys alone
-    // so disabled labels and intentional dark text keep their weight.
+    // Neutral black is unreadable on dark glass. Opaque classic controls that
+    // really have a light face are handled by ZenShouldUseDarkTextForControl.
+    // Other neutral text stays light in dark content mode, even when the DC's
+    // system background color still reports COLOR_WINDOW.
     if (hi - lo <= 18) {
+        if (!hdc || !ZenShouldUseDarkTextForControl(hdc)) {
+            return RGB(255, 255, 255);
+        }
         return color;
     }
     int luma = r * 299 + g * 587 + b * 114;
@@ -12268,6 +12405,59 @@ static bool ZenThreadInMenuMode() {
     }
     return (gti.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE |
                          GUI_SYSTEMMENUMODE)) != 0;
+}
+
+bool ZenShouldUseDarkTextForControl(HDC hdc) {
+    if (!g_zenDarkContent.load(std::memory_order_relaxed)) {
+        return false;
+    }
+
+    HWND window = WindowFromDC(hdc);
+    if (!window) {
+        const DCWnd* memoryWindow = GetMemoryDCWnd(hdc);
+        window = memoryWindow ? memoryWindow->hWnd : nullptr;
+    }
+    if (!window) {
+        return false;
+    }
+
+    WCHAR className[64];
+    if (!GetClassName(window, className, ARRAYSIZE(className))) {
+        return false;
+    }
+    bool button = _wcsicmp(className, L"Button") == 0;
+    bool classicControl =
+        button || _wcsicmp(className, L"ComboBox") == 0 ||
+        _wcsicmp(className, L"ComboLBox") == 0 ||
+        _wcsicmp(className, L"ListBox") == 0 ||
+        _wcsicmp(className, L"Edit") == 0;
+    if (!classicControl) {
+        return false;
+    }
+
+    // Radio and check buttons are transparent over the dark Control Panel page.
+    // Their DC commonly reports COLOR_WINDOW even though their visible
+    // background is the dark glass. Push buttons and edit/combo fields keep the
+    // light-face black text path.
+    if (button) {
+        LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+        switch (static_cast<UINT>(style) & BS_TYPEMASK) {
+            case BS_CHECKBOX:
+            case BS_AUTOCHECKBOX:
+            case BS_3STATE:
+            case BS_AUTO3STATE:
+            case BS_RADIOBUTTON:
+            case BS_AUTORADIOBUTTON:
+            case BS_GROUPBOX:
+                return false;
+        }
+    }
+
+    COLORREF background = GetBkColor(hdc);
+    return IsNeutralGreyInRange(background, 0xF0, 0xFF) ||
+           background == GetSysColor(COLOR_WINDOW) ||
+           background == GetSysColor(COLOR_BTNFACE) ||
+           background == GetSysColor(COLOR_3DFACE);
 }
 
 BOOL WINAPI ExtTextOutW_Hook(HDC hdc,
@@ -12303,7 +12493,10 @@ BOOL WINAPI ExtTextOutW_Hook(HDC hdc,
             COLORREF cur = GetTextColor(hdc);
             int r = GetRValue(cur), g = GetGValue(cur), b = GetBValue(cur);
             if (std::max({r, g, b}) - std::min({r, g, b}) <= 18) {
-                COLORREF prev = SetTextColor(hdc, *g_settings.win32TextColor);
+                COLORREF target = ZenShouldUseDarkTextForControl(hdc)
+                                      ? RGB(0, 0, 0)
+                                      : *g_settings.win32TextColor;
+                COLORREF prev = SetTextColor(hdc, target);
                 BOOL ret = ExtTextOutW_Original(hdc, x, y, options, lprect,
                                                 lpString, c, lpDx);
                 SetTextColor(hdc, prev);
@@ -12322,9 +12515,12 @@ BOOL WINAPI ExtTextOutW_Hook(HDC hdc,
     // alpha rendering and the fallback to the original function use it. Text
     // drawn by DrawTextWithGlow also ends up here. When unset, lift dark link
     // colors on dark glass (Control Panel category links).
-    std::optional<COLORREF> textColor = g_settings.win32TextColor;
+    std::optional<COLORREF> textColor =
+        ZenShouldUseDarkTextForControl(hdc)
+            ? std::optional<COLORREF>(RGB(0, 0, 0))
+            : g_settings.win32TextColor;
     if (!textColor) {
-        textColor = LiftDarkTextForDarkGlass(GetTextColor(hdc));
+        textColor = LiftDarkTextForDarkGlass(GetTextColor(hdc), hdc);
         if (*textColor == GetTextColor(hdc)) {
             textColor.reset();
         }
@@ -12390,7 +12586,7 @@ HRESULT WINAPI DrawTextWithGlow_Hook(HDC hdcMem,
     // Draw plain text, the alpha is handled by the ExtTextOutW hook.
     // Lift dark DirectUI link colors on dark glass when textColorMode is default.
     COLORREF drawColor = g_settings.win32TextColor.value_or(
-        LiftDarkTextForDarkGlass(crText));
+        LiftDarkTextForDarkGlass(crText, hdcMem));
     COLORREF prevTextColor = SetTextColor(hdcMem, drawColor);
     COLORREF prevBkColor = SetBkColor(hdcMem, RGB(0, 0, 0));
 
@@ -12821,12 +13017,27 @@ bool PaintThemeBackground(HTHEME hTheme,
                           int iStateId,
                           LPCRECT pRect,
                           LPCRECT pClipRect) {
-    if (!g_pGetThemeClass || !IsEntireWindowEffectDC(hdc)) {
+    if (!g_pGetThemeClass) {
         return false;
     }
 
     WCHAR themeClass[64];
     if (FAILED(g_pGetThemeClass(hTheme, themeClass, ARRAYSIZE(themeClass)))) {
+        return false;
+    }
+
+    // Control Panel's legacy DirectUI painter can submit a theme draw on an
+    // ExplorerFrame-created memory DC that has no WindowFromDC mapping. Keep
+    // the fallback restricted to a visible glass Explorer root and this theme
+    // class so unrelated popup and menu DCs retain native rendering.
+    bool controlPanelTheme = wcsstr(themeClass, L"ControlPanel") != nullptr;
+    bool effectDC = IsEntireWindowEffectDC(hdc);
+    bool controlPanelThreadFallback =
+        controlPanelTheme && g_entireWindowEffectWndForThread &&
+        IsWindowVisible(g_entireWindowEffectWndForThread) &&
+        GetProp(g_entireWindowEffectWndForThread,
+                L"windhawk_background_effect-" WH_MOD_ID);
+    if (!effectDC && !controlPanelThreadFallback) {
         return false;
     }
 
@@ -12842,8 +13053,10 @@ bool PaintThemeBackground(HTHEME hTheme,
     {
         HWND dcWnd = WindowFromDC(hdc);
         const DCWnd* memWnd = dcWnd ? nullptr : GetMemoryDCWnd(hdc);
-        HWND root = GetAncestor(dcWnd ? dcWnd : (memWnd ? memWnd->hWnd : nullptr),
-                                GA_ROOT);
+        HWND paintedWindow =
+            dcWnd ? dcWnd : (memWnd ? memWnd->hWnd
+                                    : g_entireWindowEffectWndForThread);
+        HWND root = GetAncestor(paintedWindow, GA_ROOT);
         zenClearReady =
             root && IsWindowVisible(root) &&
             GetProp(root, L"windhawk_background_effect-" WH_MOD_ID);
@@ -12866,7 +13079,8 @@ bool PaintThemeBackground(HTHEME hTheme,
         // 6 hot-selected too).
         BYTE alpha = iStateId == 2 ? 0x28 : (iStateId == 6 ? 0x60 : 0x48);
         if (iStateId != 4) {
-            FillRectWithAlpha(hdc, &rc, kSelectionGlassColor, alpha);
+            auto selection = GetSelectionGlassStyle(alpha);
+            FillRectWithAlpha(hdc, &rc, selection.color, selection.alpha);
         }
         return true;
     }
@@ -12888,7 +13102,7 @@ bool PaintThemeBackground(HTHEME hTheme,
     // CPANEL_CONTENTPANE=2, LARGECOMMANDAREA=12, SMALLCOMMANDAREA=13,
     // BANNERAREA=18 are backgrounds only; text parts keep drawing.
     bool cplBg = wcsstr(themeClass, L"ControlPanel") &&
-                 (iPartId == 2 || iPartId == 12 || iPartId == 13 ||
+                 (iPartId == 1 || iPartId == 2 || iPartId == 12 || iPartId == 13 ||
                   iPartId == 18);
     if (zenClearReady && (rebarBg || addressBg || navBg || cplBg)) {
         RECT rc = *pRect;
@@ -13506,7 +13720,12 @@ InitializeXamlDiagnosticsEx_Hook(_In_ PCWSTR endPointName,
                                  _In_ PCWSTR wszTAPDllName,
                                  _In_ CLSID tapClsid,
                                  _In_opt_ PCWSTR wszInitializationData) {
-    if (g_inInjectWindhawkTAP) {
+    void* retAddress = __builtin_return_address(0);
+    HMODULE callerModule = GetModuleFromAddress(retAddress);
+    if (g_inInjectWindhawkTAP || callerModule == GetCurrentModuleHandle()) {
+        if (!g_inInjectWindhawkTAP) {
+            Wh_Log(L"Allowing XAML diagnostics self-call");
+        }
         return InitializeXamlDiagnosticsEx_Original(
             endPointName, pid, wszDllXamlDiagnostics, wszTAPDllName, tapClsid,
             wszInitializationData);
@@ -13516,8 +13735,6 @@ InitializeXamlDiagnosticsEx_Hook(_In_ PCWSTR endPointName,
 
     switch (g_settings.xamlDiagnosticsHandling) {
         case XamlDiagnosticsHandling::kAlert: {
-            void* retAddress = __builtin_return_address(0);
-
             WCHAR modulePath[MAX_PATH];
             PCWSTR modulePathStr = L"<unknown>";
             HMODULE module;

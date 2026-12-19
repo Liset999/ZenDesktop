@@ -4,7 +4,7 @@
 // @name:zh-CN      ZenDesktop: 任务栏高度与图标大小
 // @description     Control the Windows 11 taskbar height and icon size with the community mod by m417z.
 // @description:zh-CN 调整 Windows 11 任务栏高度、图标大小和按钮宽度，改善图标清晰度。
-// @version         1.3.11
+// @version         1.3.12
 // @donateUrl       https://ifdian.net/a/Lanboo
 // @author          m417z & Lanbo
 // @github          https://github.com/Liset999/ZenDesktop
@@ -36,6 +36,7 @@
 
 ## 更新日志
 
+- **1.3.12**：刷新所有显示器的任务栏窗口，并按当前任务栏窗口识别横向或竖向 Dock 状态，避免副屏尺寸不同步和系统托盘垂直偏移。
 - **1.3.11**：从任务栏美化 Mod 中拆出任务栏高度、图标大小和按钮宽度设置，采用社区实现并按 ZenDesktop 格式翻译名称、简介和设置。
 
 ## English
@@ -108,6 +109,7 @@ Only Windows 11 is supported.
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 using namespace winrt::Windows::UI::Xaml;
 
@@ -256,7 +258,20 @@ FrameworkElement FindChildByClassName(FrameworkElement element,
         return winrt::get_class_name(child) == className;
     });
 }
-bool IsVerticalTaskbar() {
+bool IsVerticalTaskbar(HWND hTaskbarWnd) {
+    if (hTaskbarWnd) {
+        RECT taskbarRect{};
+        if (GetWindowRect(hTaskbarWnd, &taskbarRect)) {
+            LONG width = taskbarRect.right - taskbarRect.left;
+            LONG height = taskbarRect.bottom - taskbarRect.top;
+            if (width > 0 && height > 0) {
+                // The taskbar window is the only reliable per-monitor posture
+                // source. ABM_GETTASKBARPOS describes the primary taskbar.
+                return height > width;
+            }
+        }
+    }
+
     APPBARDATA appBarData = {
         .cbSize = sizeof(APPBARDATA),
     };
@@ -266,6 +281,44 @@ bool IsVerticalTaskbar() {
     }
 
     return appBarData.uEdge == ABE_LEFT || appBarData.uEdge == ABE_RIGHT;
+}
+
+HWND FindCurrentThreadTaskbarWnd() {
+    static thread_local HWND cachedTaskbarWnd = nullptr;
+    if (cachedTaskbarWnd) {
+        DWORD processId = 0;
+        if (IsWindow(cachedTaskbarWnd) &&
+            GetWindowThreadProcessId(cachedTaskbarWnd, &processId) ==
+                GetCurrentThreadId() &&
+            processId == GetCurrentProcessId()) {
+            return cachedTaskbarWnd;
+        }
+        cachedTaskbarWnd = nullptr;
+    }
+
+    EnumWindows(
+        [](HWND hWnd, LPARAM lParam) -> BOOL {
+            DWORD processId = 0;
+            DWORD threadId = GetWindowThreadProcessId(hWnd, &processId);
+            WCHAR className[32] = L"";
+            if (threadId == GetCurrentThreadId() &&
+                processId == GetCurrentProcessId() &&
+                GetClassName(hWnd, className, ARRAYSIZE(className)) &&
+                _wcsicmp(className, L"Shell_TrayWnd") == 0) {
+                *reinterpret_cast<HWND*>(lParam) = hWnd;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&cachedTaskbarWnd));
+    return cachedTaskbarWnd;
+}
+
+bool IsVerticalTaskbar() {
+    if (HWND hTaskbarWnd = FindCurrentThreadTaskbarWnd()) {
+        return IsVerticalTaskbar(hTaskbarWnd);
+    }
+    return IsVerticalTaskbar(nullptr);
 }
 void OverrideResourceDirectoryLookup(
     PCSTR sourceFunctionName,
@@ -2312,7 +2365,8 @@ auto WINAPI SHAppBarMessage_Hook(DWORD dwMessage, PAPPBARDATA pData) {
     auto ret = SHAppBarMessage_Original(dwMessage, pData);
 
     // This is used to position secondary taskbars.
-    if (dwMessage == ABM_QUERYPOS && ret && !IsVerticalTaskbar() &&
+    if (dwMessage == ABM_QUERYPOS && ret &&
+        !IsVerticalTaskbar(pData ? pData->hWnd : nullptr) &&
         g_taskbarHeight) {
         Wh_Log(L">");
         HMONITOR monitor = (HMONITOR)GetProp(pData->hWnd, L"TaskbarMonitor");
@@ -2395,6 +2449,24 @@ HWND FindCurrentProcessTaskbarWnd() {
     return hTaskbarWnd;
 }
 
+std::vector<HWND> FindCurrentProcessTaskbarWnds() {
+    std::vector<HWND> taskbarWindows;
+    EnumWindows(
+        [](HWND hWnd, LPARAM lParam) -> BOOL {
+            DWORD processId = 0;
+            WCHAR className[32] = L"";
+            if (GetWindowThreadProcessId(hWnd, &processId) &&
+                processId == GetCurrentProcessId() &&
+                GetClassName(hWnd, className, ARRAYSIZE(className)) &&
+                _wcsicmp(className, L"Shell_TrayWnd") == 0) {
+                reinterpret_cast<std::vector<HWND>*>(lParam)->push_back(hWnd);
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&taskbarWindows));
+    return taskbarWindows;
+}
+
 bool ProtectAndMemcpy(DWORD protect, void* dst, const void* src, size_t size) {
     DWORD oldProtect;
     if (!VirtualProtect(dst, size, protect, &oldProtect)) {
@@ -2410,15 +2482,31 @@ void ApplySettings(int taskbarHeight) {
     if (taskbarHeight < 2) {
         taskbarHeight = 2;
     }
-    HWND hTaskbarWnd = FindCurrentProcessTaskbarWnd();
-    if (!hTaskbarWnd) {
+    std::vector<HWND> taskbarWindows = FindCurrentProcessTaskbarWnds();
+    if (taskbarWindows.empty()) {
         Wh_Log(L"No taskbar found");
         g_taskbarHeight = taskbarHeight;
         return;
     }
 
-    Wh_Log(L"Applying settings for taskbar %08X",
-           (DWORD)(DWORD_PTR)hTaskbarWnd);
+    std::vector<HWND> horizontalTaskbarWindows;
+    for (HWND hTaskbarWnd : taskbarWindows) {
+        Wh_Log(L"Found taskbar %08X (%s)", (DWORD)(DWORD_PTR)hTaskbarWnd,
+               IsVerticalTaskbar(hTaskbarWnd) ? L"vertical" : L"horizontal");
+        if (!IsVerticalTaskbar(hTaskbarWnd)) {
+            horizontalTaskbarWindows.push_back(hTaskbarWnd);
+        }
+    }
+
+    if (horizontalTaskbarWindows.empty()) {
+        Wh_Log(L"No horizontal taskbar found, leaving vertical taskbars unchanged");
+        g_taskbarHeight = taskbarHeight;
+        return;
+    }
+
+    HWND hTaskbarWnd = horizontalTaskbarWindows.front();
+    Wh_Log(L"Applying settings to %zu horizontal taskbars",
+           horizontalTaskbarWindows.size());
 
     if (!g_taskbarHeight) {
         g_taskbarHeight = g_originalTaskbarHeight;
@@ -2446,7 +2534,7 @@ void ApplySettings(int taskbarHeight) {
 
     g_applyingSettings = true;
 
-    if (!IsVerticalTaskbar() && taskbarHeight == g_taskbarHeight) {
+    if (taskbarHeight == g_taskbarHeight) {
         g_pendingMeasureOverride = true;
         // Temporarily change the height to force a UI refresh.
         g_taskbarHeight = taskbarHeight - 1;
@@ -2457,8 +2545,10 @@ void ApplySettings(int taskbarHeight) {
                              &tempTaskbarHeight, sizeof(double));
         }
         // Trigger TrayUI::_HandleSettingChange.
-        SendMessage(hTaskbarWnd, WM_SETTINGCHANGE, SPI_SETLOGICALDPIOVERRIDE,
-                    0);
+        for (HWND taskbarWindow : horizontalTaskbarWindows) {
+            SendMessage(taskbarWindow, WM_SETTINGCHANGE,
+                        SPI_SETLOGICALDPIOVERRIDE, 0);
+        }
 
         // Wait for the change to apply.
         for (int i = 0; i < 100; i++) {
@@ -2480,27 +2570,29 @@ void ApplySettings(int taskbarHeight) {
     }
 
     // Trigger TrayUI::_HandleSettingChange.
-    SendMessage(hTaskbarWnd, WM_SETTINGCHANGE, SPI_SETLOGICALDPIOVERRIDE, 0);
-    if (!IsVerticalTaskbar()) {
-        // Wait for the change to apply.
-        for (int i = 0; i < 100; i++) {
-            if (!g_pendingMeasureOverride) {
-                break;
-            }
-
-            Sleep(100);
-        }
-    } else {
-        g_pendingMeasureOverride = false;
+    for (HWND taskbarWindow : horizontalTaskbarWindows) {
+        SendMessage(taskbarWindow, WM_SETTINGCHANGE, SPI_SETLOGICALDPIOVERRIDE,
+                    0);
     }
-    HWND hReBarWindow32 =
-        FindWindowEx(hTaskbarWnd, nullptr, L"ReBarWindow32", nullptr);
-    if (hReBarWindow32) {
-        HWND hMSTaskSwWClass =
-            FindWindowEx(hReBarWindow32, nullptr, L"MSTaskSwWClass", nullptr);
-        if (hMSTaskSwWClass) {
-            // Trigger CTaskBand::_HandleSyncDisplayChange.
-            SendMessage(hMSTaskSwWClass, 0x452, 3, 0);
+    // Wait for the change to apply.
+    for (int i = 0; i < 100; i++) {
+        if (!g_pendingMeasureOverride) {
+            break;
+        }
+
+        Sleep(100);
+    }
+
+    for (HWND taskbarWindow : taskbarWindows) {
+        HWND hReBarWindow32 =
+            FindWindowEx(taskbarWindow, nullptr, L"ReBarWindow32", nullptr);
+        if (hReBarWindow32) {
+            HWND hMSTaskSwWClass =
+                FindWindowEx(hReBarWindow32, nullptr, L"MSTaskSwWClass", nullptr);
+            if (hMSTaskSwWClass) {
+                // Trigger CTaskBand::_HandleSyncDisplayChange.
+                SendMessage(hMSTaskSwWClass, 0x452, 3, 0);
+            }
         }
     }
 

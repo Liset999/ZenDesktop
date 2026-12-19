@@ -15,7 +15,7 @@
 param(
     [ValidateSet("check", "restart")]
     [string]$Mode = "check",
-    [int]$DelaySec = 15
+    [int]$DelaySec = 5
 )
 $ErrorActionPreference = 'Continue'
 
@@ -80,20 +80,11 @@ if ($tray -eq [IntPtr]::Zero) {
     Write-Log ("Shell_TrayWnd=0x{0:X} TrayNotifyWnd=0x{1:X}" -f $tray.ToInt64(), $notify.ToInt64())
 }
 
-try {
-    $crashes = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = $bootTime } -ErrorAction SilentlyContinue |
-        Where-Object { $_.Message -match 'explorer\.exe' }
-    foreach ($c in $crashes) {
-        $first = ($c.Message -split "`n" | Select-Object -First 3) -join ' | '
-        Write-Log ("explorer crash since boot @ {0}: {1}" -f $c.TimeCreated, $first.Trim())
-    }
-    if ($crashes) { $reasons += "explorer.exe crashed $(@($crashes).Count)x since boot" }
-} catch { }
-
-$blurDll = Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object {
-    try { $_.Modules | Where-Object { $_.ModuleName -ieq 'ExplorerBlurMica.dll' } } catch { }
-}
-Write-Log ("ExplorerBlurMica loaded in explorer: {0}" -f [bool]$blurDll)
+# Keep the logon path bounded. A historical Application-log crash is diagnostic
+# data and does not by itself justify restarting a currently healthy Explorer.
+# The current taskbar window and the bounded responsiveness probe above are the
+# signals that can trigger a restart.
+Write-Log "Skipped historical Explorer crash and module scans during startup check."
 
 if ($Mode -eq "restart") { $reasons += "mode=restart (unconditional)" }
 
